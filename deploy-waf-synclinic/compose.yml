@@ -1,0 +1,202 @@
+# WAF (stile AWS WAF, nginx + ModSecurity) davanti a Odoo Synclinic, solo HTTP sulla porta 80,
+# con monitoraggio: metriche (Prometheus), log (ClickHouse), dashboard (Grafana su /grafana/).
+#
+#   client ──:80──► waf ──► nginx ──┬──► odoo:8069 / :8072   (rete esterna "synclinic")
+#                    │              └──► grafana:3000 (/grafana/) ──┬──► prometheus ──► metrics:9598
+#                    │                                              └──► clickhouse
+#                    └── log ──► metrics (Vector) ──┬──► clickhouse: waf.events, waf.matches
+#                                                   └──► data/raw/<giorno UTC>/*.jsonl
+#
+# Unica porta esposta: 80 (waf). Il WAF non è sulla rete synclinic: arriva a Odoo solo da nginx.
+# Password in .env (vedi .env.example). Tutto in bind mount (config/, nginx/, logs/, data/). Guida: README.md
+
+name: synclinic-waf
+
+x-ch-passwords: &ch-passwords
+  WAF_CH_ADMIN_PASSWORD: ${WAF_CH_ADMIN_PASSWORD:?manca in .env}
+  WAF_CH_INGEST_PASSWORD: ${WAF_CH_INGEST_PASSWORD:?manca in .env}
+  WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD:?manca in .env}
+
+services:
+
+  # ============================================================ permessi dei bind mount
+  init-dirs:
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        mkdir -p /data/runtime /data/lists /data/state /data/raw /data/vector /data/geoip /data/clickhouse /data/prometheus /data/grafana
+        chown -R 472:0 /data/grafana
+        chown -R 65534:65534 /data/prometheus
+    volumes:
+      - ./data:/data
+    restart: "no"
+
+  # ============================================================ WAF
+  waf:
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    restart: always
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:8080"
+    environment:
+      TZ: Europe/Rome
+      WAF_NODE_ID: ${WAF_NODE_ID:-test-develop}
+      WAF_UPSTREAM: ""                    # siti in config/sites/
+      WAF_DEFAULT_SITE: synclinic         # qualunque Host (IP, nomi DNS) va al sito synclinic
+      WAF_WATCH_INTERVAL: "10"            # modifiche a config/ applicate entro 10 s
+      WAF_LISTS_UPDATE: "true"            # liste IP reputazione (AWSManagedRulesAmazonIpReputationList) aggiornate ogni 24 h
+      WAF_LISTS_UPDATE_ON_START: "true"
+      WAF_GEOIP: "false"
+      # wafctl logs/stats/report leggono da ClickHouse
+      WAF_CH_URL: http://clickhouse:8123
+      WAF_CH_USER: waf_ro
+      WAF_CH_PASSWORD: ${WAF_CH_RO_PASSWORD}
+      # a ogni reload pubblica le regole attive in waf.site_rules (pannelli Regole/WCU)
+      WAF_CH_INGEST_PASSWORD: ${WAF_CH_INGEST_PASSWORD}
+    volumes:
+      - ./config:/config:ro
+      - ./logs:/var/log/waf               # access.log, audit.log, error.log
+      - ./data/runtime:/etc/waf/runtime   # config nginx/ModSecurity generate
+      - ./data/lists:/etc/waf/lists
+      - ./data/state:/srv/waf/state
+      - ./data/raw:/srv/waf/raw
+      - ./data/geoip:/etc/waf/geoip:ro
+    tmpfs: [/tmp]
+    ulimits:
+      nofile: {soft: 65535, hard: 65535}
+    stop_grace_period: 30s
+    depends_on:
+      init-dirs: {condition: service_completed_successfully}
+      nginx: {condition: service_started}
+
+  # ============================================================ NGINX (config estensibile in nginx/)
+  nginx:
+    image: ${NGINX_IMAGE:-nginx:1.31-alpine}
+    restart: always
+    environment:
+      TZ: Europe/Rome
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/locations:/etc/nginx/locations:ro
+    networks: [default, synclinic]
+
+  # ============================================================ METRICHE + LOG (Vector)
+  # Legge i log del WAF: metriche Prometheus (:9598), eventi in ClickHouse e in JSONL (data/raw).
+  # Paese/ASN negli eventi solo se data/geoip contiene i database (docker compose run --rm geoip-dbip).
+  metrics:
+    image: timberio/vector:0.62.0-alpine
+    restart: always
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        geo=/etc/vector/geoip-off.yaml
+        if [ -s /etc/waf/geoip/GeoLite2-Country.mmdb ] && [ -s /etc/waf/geoip/GeoLite2-ASN.mmdb ]; then geo=/etc/vector/geoip-on.yaml; fi
+        echo "metrics: GeoIP $$(basename $$geo .yaml)"
+        exec vector --config /etc/vector/node.yaml --config /etc/vector/metrics.yaml \
+          --config /etc/vector/clickhouse.yaml --config $$geo \
+          --config /etc/waf/runtime/current/vector/forward.yaml
+    ports:
+      - "127.0.0.1:${METRICS_PORT:-9598}:9598"
+    volumes:
+      - ./vector:/etc/vector:ro
+      - ./logs:/var/log/waf:ro
+      - ./data/runtime:/etc/waf/runtime:ro
+      - ./data/raw:/var/lib/waf/raw
+      - ./data/vector:/var/lib/vector
+      - ./data/geoip:/etc/waf/geoip:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    environment:
+      TZ: Europe/Rome
+      PROCFS_ROOT: /host/proc
+      SYSFS_ROOT: /host/sys
+      WAF_CH_INGEST_PASSWORD: ${WAF_CH_INGEST_PASSWORD}
+      VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: "true"   # ${WAF_CH_INGEST_PASSWORD} in clickhouse.yaml
+    depends_on:
+      waf: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+
+  # ============================================================ LOG (ClickHouse)
+  # waf.events (una riga per richiesta), waf.matches (una per regola matchata). Schema in clickhouse/initdb/.
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8-alpine
+    restart: always
+    mem_limit: 2g                         # non togliere RAM a Odoo
+    environment:
+      <<: *ch-passwords
+      TZ: Europe/Rome
+      CLICKHOUSE_USER: waf_admin
+      CLICKHOUSE_PASSWORD: ${WAF_CH_ADMIN_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - ./data/clickhouse:/var/lib/clickhouse
+      - ./clickhouse/initdb:/docker-entrypoint-initdb.d:ro
+      - ./clickhouse/config.d/waf.xml:/etc/clickhouse-server/config.d/waf.xml:ro
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    depends_on:
+      init-dirs: {condition: service_completed_successfully}
+
+  # ============================================================ MONITORAGGIO
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: always
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus",
+              "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./data/prometheus:/prometheus
+    depends_on:
+      init-dirs: {condition: service_completed_successfully}
+
+  # Raggiungibile solo passando da WAF + nginx: http://<host>/grafana/
+  grafana:
+    image: grafana/grafana:13.2.7
+    restart: always
+    environment:
+      TZ: Europe/Rome
+      GF_SERVER_DOMAIN: ${PUBLIC_HOST:-10.10.16.205}
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?manca in .env}   # vale solo al primo avvio
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_LIVE_MAX_CONNECTIONS: "0"          # niente websocket Grafana Live (il WAF non fa upgrade su /)
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/waf-requests.json
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.24.0   # scaricato al primo avvio
+      WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD}                            # usata in provisioning/datasources
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./data/grafana:/var/lib/grafana
+    depends_on:
+      init-dirs: {condition: service_completed_successfully}
+      prometheus: {condition: service_started}
+      clickhouse: {condition: service_healthy}
+
+  # ============================================================ GEOIP (a richiesta, non parte con "up")
+  #   docker compose run --rm geoip-dbip && docker compose restart metrics
+  geoip-dbip:
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    profiles: [geoip]
+    entrypoint: ["sh", "/dbip.sh"]
+    volumes:
+      - ./geoip/dbip.sh:/dbip.sh:ro
+      - ./data/geoip:/geoip
+    restart: "no"
+
+networks:
+  synclinic:
+    external: true
+    name: synclinic

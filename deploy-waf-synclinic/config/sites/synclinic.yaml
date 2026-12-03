@@ -1,0 +1,27 @@
+# Sito Synclinic (Odoo 14) nel WAF.
+# Web ACL AWS "one-click" standard (aws-default): IpReputation + CommonRuleSet + KnownBadInputs,
+# tutte le regole attive con le azioni AWS di default, in BLOCCO. Nessuna eccezione per Odoo:
+# serve a capire dove le regole standard bloccano l'applicazione (bin/waf-blocks).
+# Modifiche applicate da sole entro 10 secondi.
+version: 1
+site_id: synclinic
+server_names: [10.10.16.205]    # altri Host arrivano comunque qui (WAF_DEFAULT_SITE=synclinic)
+app: odoo                       # location realtime /longpolling + classificazione richieste; nessuna eccezione alle regole
+profile: aws-default
+mode: enforce                   # count = registra senza bloccare
+upstream:
+  servers: ["nginx:80"]
+  realtime: {path: /longpolling, servers: ["nginx:80"]}   # Odoo 14: longpolling (timeout lungo)
+  max_body_size: 200m           # = client_max_body_size di nginx/conf.d/20-synclinic.conf
+  read_timeout_sec: 1200        # = limit_time_real di Odoo
+
+# ---- Tuning (quando si saprà dove blocca) -------------------------------------------------
+# Regola AWS in count su tutto il sito:
+# rule_groups:
+#   - name: AWSManagedRulesCommonRuleSet
+#     rule_action_overrides: {SizeRestrictions_BODY: count}
+# Solo su un percorso:
+# path_overrides:
+#   - {path_prefix: /web/dataset/, rules: {SizeRestrictions_BODY: count}}
+# Profilo con le eccezioni Odoo già pronte: profile: odoo-14
+# Regole attive, azione e origine: docker compose exec waf wafctl explain synclinic

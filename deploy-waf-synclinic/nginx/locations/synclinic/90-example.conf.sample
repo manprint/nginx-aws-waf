@@ -1,0 +1,13 @@
+# Esempio di rotta synclinic verso un altro servizio. Caricato solo se rinominato in *.conf.
+# 1. upstream in conf.d/10-upstreams.conf:
+#      upstream synclinic_api { zone synclinic_api 64k; server synclinic-api:8000 resolve; }
+#    (il container deve stare sulla rete "synclinic")
+# 2. location qui sotto, poi:
+#      docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload
+# 3. se il WAF blocca richieste legittime su quel percorso: path_overrides in config/sites/synclinic.yaml
+
+# location /api/ {
+#     include /etc/nginx/snippets/proxy-headers.conf;
+#     proxy_read_timeout 120s;
+#     proxy_pass http://synclinic_api;
+# }

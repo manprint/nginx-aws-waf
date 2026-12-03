@@ -1,0 +1,36 @@
+#!/bin/sh
+# Dove blocca il WAF: legge data/raw/<giorno UTC>/events.jsonl e matches.jsonl (serve jq).
+#   bin/waf-blocks [GIORNO|all] [TOP]   riepilogo (default: oggi UTC, top 20)
+#   bin/waf-blocks show REQUEST_ID      dettaglio di una richiesta (regole matchate, valori)
+#   bin/waf-blocks tail                 blocchi in tempo reale
+set -eu
+cd "$(dirname "$0")/.."
+
+if [ "${1:-}" = show ]; then
+	rid=${2:?request_id}
+	jq -c --arg r "$rid" 'select(.request_id==$r) | {ts, client_ip, method, uri, status, action, terminating_rule, labels, user_agent, request_body}' data/raw/*/events.jsonl
+	jq -r --arg r "$rid" 'select(.request_id==$r) | [.rule_group + "/" + .rule_name, .configured_action, .variable, (.value | tostring | .[0:200])] | @tsv' data/raw/*/matches.jsonl
+	exit 0
+fi
+
+if [ "${1:-}" = tail ]; then
+	tail -n0 -F data/raw/"$(date -u +%F)"/events.jsonl | jq -r --unbuffered 'select(.action=="BLOCK") | [.ts, .client_ip, .terminating_rule, .method, .uri, .request_id] | @tsv'
+	exit 0
+fi
+
+day=${1:-$(date -u +%F)}
+top=${2:-20}
+if [ "$day" = all ]; then set -- data/raw/*/events.jsonl; else set -- "data/raw/$day/events.jsonl"; fi
+[ -s "$1" ] || { echo "nessun evento in $*" >&2; exit 1; }
+
+echo "== richieste: totale / bloccate"
+jq -s -r '"\(length) / \(map(select(.action=="BLOCK")) | length)"' "$@"
+echo
+echo "== regole che bloccano"
+jq -r 'select(.action=="BLOCK") | .terminating_rule' "$@" | sort | uniq -c | sort -rn | head -n "$top"
+echo
+echo "== regola + percorso"
+jq -r 'select(.action=="BLOCK") | "\(.terminating_rule)\t\(.method) \(.path)"' "$@" | sort | uniq -c | sort -rn | head -n "$top"
+echo
+echo "== ultimi blocchi (bin/waf-blocks show <request_id> per il dettaglio)"
+jq -r 'select(.action=="BLOCK") | [.ts, .client_ip, .terminating_rule, .method, .uri[0:120], .request_id] | @tsv' "$@" | tail -n "$top"
