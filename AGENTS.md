@@ -7,7 +7,7 @@ WAF in stile AWS WAF (nginx + ModSecurity, regole one-click AWS). Documentazione
 | `waf/`, `profiles/`, `wafctl/` (Go) | immagine, profili di prodotto, CLI (`wafctl/internal/render/templates/` = config nginx generate) |
 | `deploy-waf/` | WAF all-in-one davanti a un nginx esistente (immagine `ghcr.io/manprint/nginx-aws-waf/aio`) |
 | `deploy-waf-for-odoo/` | stack locale Odoo 14 + WAF + ClickHouse/Grafana |
-| `deploy-waf-synclinic/` | deploy reale: VM `ubuntu@10.10.16.205`, DinD `dind-test-develop`, in `/home/alpine/docker/synclinic/waf`. WAF aws-default in blocco + nginx + ClickHouse/Prometheus/Grafana (`/grafana/`). Vedi README |
+| `deploy-waf-synclinic/` | deploy reale: VM `ubuntu@10.10.16.205`, DinD `dind-test-develop`, in `/home/alpine/docker/synclinic/waf`. WAF aws-default in blocco + nginx + ClickHouse/Prometheus/Grafana (`/grafana/`). Eccezioni temporanee documentate in `known_issue/`. Le dashboard Bloccate e In count si generano con `grafana/waf-blocked-count.py`. Vedi README |
 | `docs/` | `config-reference.md` (YAML siti/profili), `tuning.md`, `operations.md` |
 
 Regole:

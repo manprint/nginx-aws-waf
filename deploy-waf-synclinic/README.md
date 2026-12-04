@@ -9,7 +9,7 @@ waf ── log ──► metrics (Vector) ──► clickhouse (waf.events/match
 | URL | Cosa |
 |---|---|
 | http://10.10.16.205/ | Odoo |
-| http://10.10.16.205/grafana/ | Grafana, cartella **WAF** (8 dashboard). Utente `admin`, password `GF_ADMIN_PASSWORD` in `.env` |
+| http://10.10.16.205/grafana/ | Grafana, cartella **WAF** (10 dashboard; **WAF Bloccate** e **WAF In count** per regola e payload). Utente `admin`, password `GF_ADMIN_PASSWORD` in `.env` |
 
 | Dove | Percorso |
 |---|---|
@@ -92,3 +92,10 @@ Aggiornare dal repo (`deploy-waf-synclinic/` è la sorgente): tar dei file esclu
 
 Rollback della porta del DinD sulla VM: `compose.yml.bak-*` in `/home/ubuntu/docker/dind-test-develop/`,
 poi `docker compose up -d` (ricrea il DinD, i container interni ripartono da soli).
+
+## Dashboard Bloccate / In count
+
+- **WAF Bloccate** (`/grafana/d/waf-blocked`): solo le richieste con 403, con regola decisiva, causa, dove ha trovato il contenuto e payload.
+- **WAF In count** (`/grafana/d/waf-counted`): richieste passate su cui ha trovato qualcosa una regola in count. Mostra cosa verrebbe bloccato togliendo le eccezioni di `known_issue/`.
+- Filtri: sito, regola, metodo, IP, percorso (prefisso), ricerca libera su URL, payload, body e User-Agent. Clic su `request_id` per il dettaglio con il payload completo, la query string decodificata parametro per parametro, il body e gli header.
+- Le due dashboard vengono generate da `grafana/waf-blocked-count.py`: si modifica lo script e poi si lancia `python3 grafana/waf-blocked-count.py`.

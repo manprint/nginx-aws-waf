@@ -15,13 +15,20 @@ upstream:
   max_body_size: 200m           # = client_max_body_size di nginx/conf.d/20-synclinic.conf
   read_timeout_sec: 1200        # = limit_time_real di Odoo
 
+# ---- Eccezioni attive (dettagli in known_issue/) ------------------------------------------
+path_overrides:
+  # bundle asset Odoo: ?mods=<elenco moduli> supera 4096 byte
+  - {path_prefix: /web/webclient/qweb/, rules: {SizeRestrictions_QUERYSTRING: count}}
+  - {path_prefix: /web/webclient/translations/, rules: {SizeRestrictions_QUERYSTRING: count}}
+  # quick menu (sh_backmate_theme_adv): nel body JSON-RPC c'è l'URL della pagina corrente
+  - {path_prefix: /web/dataset/call_kw/sh.wqm.quick.menu/is_quick_menu_avail_url, rules: {GenericRFI_BODY: count}}
+
 # ---- Tuning (quando si saprà dove blocca) -------------------------------------------------
 # Regola AWS in count su tutto il sito:
 # rule_groups:
 #   - name: AWSManagedRulesCommonRuleSet
 #     rule_action_overrides: {SizeRestrictions_BODY: count}
-# Solo su un percorso:
-# path_overrides:
+# Solo su un percorso (aggiungere a path_overrides sopra):
 #   - {path_prefix: /web/dataset/, rules: {SizeRestrictions_BODY: count}}
 # Profilo con le eccezioni Odoo già pronte: profile: odoo-14
 # Regole attive, azione e origine: docker compose exec waf wafctl explain synclinic
