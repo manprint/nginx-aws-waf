@@ -87,8 +87,16 @@ curl -s 127.0.0.1:9598/metrics | grep ^waf_      # metriche Prometheus (solo den
 docker compose run --rm geoip-dbip && docker compose restart metrics   # paese/ASN (opzionale)
 ```
 
-Aggiornare dal repo (`deploy-waf-synclinic/` è la sorgente): tar dei file escludendo `data`, `logs`,
-`.env`, estratto come utente `alpine` in `/home/alpine/docker/synclinic`.
+Aggiornare dal repo (`deploy-waf-synclinic/` è la sorgente). Prima un backup in
+`/home/alpine/docker/synclinic/backup/waf-<data>`: i file senza `data` e `logs`, `data/state` e
+`data/grafana/grafana.db` (di uid 472: si copia con un container, a Grafana fermo). Poi dalla root del repo:
+
+```sh
+git archive HEAD:deploy-waf-synclinic | ssh ubuntu@10.10.16.205 \
+  'docker exec -i -u alpine dind-test-develop tar -C /home/alpine/docker/synclinic/waf -xf - --exclude=data --exclude=logs'
+```
+
+e nel DinD `docker compose up -d`. `.env` non è nel repo e resta com'è.
 
 ### Alert
 
