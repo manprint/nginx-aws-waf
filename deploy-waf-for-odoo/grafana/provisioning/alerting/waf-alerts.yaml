@@ -128,7 +128,7 @@ groups:
     execErrState: Error
     isPaused: false
     annotations:
-      summary: '{{ humanize $values.A }} richieste bloccate al minuto (soglia 30)'
+      summary: '{{ humanize $values.A.Value }} richieste bloccate al minuto (soglia 30)'
       description: Possibile attacco o falso positivo su larga scala. Grafana ▸ WAF Richieste, filtro Esito = Bloccate.
       dashboard: /d/waf-traffic
     labels:
@@ -169,7 +169,7 @@ groups:
     execErrState: Error
     isPaused: false
     annotations:
-      summary: '{{ humanize $values.A }} delle risposte sono errori 5xx (soglia 5%)'
+      summary: '{{ humanizePercentage $values.A.Value }} delle risposte sono errori 5xx (soglia 5%)'
       description: 'Il backend (Odoo/nginx) è in errore o sovraccarico. Controlla: docker compose logs odoo nginx'
       dashboard: /d/waf-metrics
     labels:

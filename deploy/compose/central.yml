@@ -100,6 +100,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_AUTH_DISABLE_LOGIN_FORM: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DATABASE_WAL: "true"               # SQLite in WAL: dashboard e alert insieme senza "database is locked"
       GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.25.0
       GF_SERVER_ROOT_URL: ${GF_ROOT_URL:-http://localhost:3000/}
       WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD:?}
