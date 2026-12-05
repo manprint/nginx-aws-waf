@@ -93,7 +93,7 @@ Aggiornare dal repo (`deploy-waf-synclinic/` è la sorgente). Prima un backup in
 
 ```sh
 git archive HEAD:deploy-waf-synclinic | ssh ubuntu@10.10.16.205 \
-  'docker exec -i -u alpine dind-test-develop tar -C /home/alpine/docker/synclinic/waf -xf - --exclude=data --exclude=logs'
+  'docker exec -i -u alpine dind-test-develop tar -C /home/alpine/docker/synclinic/waf -xmf - --exclude=data --exclude=logs'
 ```
 
 e nel DinD `docker compose up -d`. `.env` non è nel repo e resta com'è.
