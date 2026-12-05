@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -74,6 +76,8 @@ func CondString(c config.Cond) string {
 		s = sm("header", c.Header)
 	case c.QueryArg != nil:
 		s = sm("query_arg", c.QueryArg)
+	case c.Body != nil:
+		s = sm("body", c.Body)
 	case c.Method != nil:
 		s = "method in " + strings.Join(c.Method, ",")
 	case c.IPSet != nil:
@@ -147,8 +151,8 @@ func Build(e *config.EffectiveSite, cat *catalog.Catalog) *Report {
 	}
 	for _, po := range w.PathOverrides {
 		var p []string
-		for k, v := range po.Rules {
-			p = append(p, k+"="+v)
+		for _, k := range slices.Sorted(maps.Keys(po.Rules)) {
+			p = append(p, k+"="+po.Rules[k])
 		}
 		r.PathOver = append(r.PathOver, po.PathPrefix+": "+strings.Join(p, ", "))
 	}
@@ -191,8 +195,8 @@ func Write(w io.Writer, r *Report, format string) error {
 	if len(r.ScopeDowns) == 0 {
 		fmt.Fprintln(w, "  none")
 	}
-	for g, s := range r.ScopeDowns {
-		fmt.Fprintf(w, "  %s: %s\n", g, s)
+	for _, g := range slices.Sorted(maps.Keys(r.ScopeDowns)) {
+		fmt.Fprintf(w, "  %s: %s\n", g, r.ScopeDowns[g])
 	}
 	fmt.Fprintln(w, "\ncustom rules (evaluation order):")
 	if len(r.CustomRules) == 0 {

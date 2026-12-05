@@ -90,6 +90,37 @@ docker compose run --rm geoip-dbip && docker compose restart metrics   # paese/A
 Aggiornare dal repo (`deploy-waf-synclinic/` è la sorgente): tar dei file escludendo `data`, `logs`,
 `.env`, estratto come utente `alpine` in `/home/alpine/docker/synclinic`.
 
+### Alert
+
+Regole in `grafana/provisioning/alerting/waf-alerts.yaml` (Grafana ▸ Alerting, cartella WAF).
+Notifiche su Telegram: `ALERT_TELEGRAM_BOT_TOKEN` e `ALERT_TELEGRAM_CHAT_ID` in `.env`, poi
+`docker compose up -d grafana` (`grafana/start/start.sh` aggiunge contact point e policy; svuotando
+le variabili li rimuove al riavvio successivo). Senza, Grafana non notifica nessuno.
+
+I container hanno `no-new-privileges` e log Docker a rotazione (3 file da 10 MB). I body delle
+richieste che nginx bufferizza (upload fino a 200 MB) vanno su disco in `/var/cache/nginx`, non nel
+tmpfs `/tmp`.
+
+## Dati sensibili e spazio disco
+
+- Vector (`vector/node.yaml`) maschera password, token e sessioni, anche nei form Odoo
+  `{"name":"new_password","value":...}` e nelle chiamate XML-RPC/JSON-RPC. Il body si salva solo
+  per le richieste con un match, un errore o un blocco di default (`WAF_AUDIT_REQUEST_BODY=all`
+  nell'ambiente di `metrics` per salvarlo sempre).
+- `logs/audit.log` (richieste in chiaro, leggibile solo da root) ruota ogni 24 h
+  (`WAF_AUDIT_MAX_AGE_HOURS`); le copie ruotate restano 24 h.
+- ClickHouse tiene solo `query_log` (7 giorni) tra i log di sistema (`clickhouse/config.d/waf.xml`).
+
+Dopo un aggiornamento che porta questi file su un'installazione esistente, una volta nel DinD:
+
+```sh
+docker compose up -d
+set -a; . ./.env; set +a
+for f in clickhouse/cleanup-system-logs.sql clickhouse/redact-existing.sql clickhouse/initdb/005-indexes.sql; do
+  docker compose exec -T clickhouse clickhouse-client -u waf_admin --password "$WAF_CH_ADMIN_PASSWORD" --multiquery < "$f"
+done
+```
+
 Rollback della porta del DinD sulla VM: `compose.yml.bak-*` in `/home/ubuntu/docker/dind-test-develop/`,
 poi `docker compose up -d` (ricrea il DinD, i container interni ripartono da soli).
 

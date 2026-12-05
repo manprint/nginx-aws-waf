@@ -127,3 +127,15 @@ func TestR15_IPMatchFullLengthPrefix(t *testing.T) {
 		t.Errorf("ipMatchList = %s", got)
 	}
 }
+
+func TestR16_WorkerShutdownTimeout(t *testing.T) {
+	cfg, _ := config.Load(fixtureDir)
+	cfg.Site("demo").Upstream.ReadTimeoutSec = 1200
+	out, err := Render(cfg, testCat(t), nil, Options{Now: fixedNow, Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(out.Files["nginx/nginx.conf"]); !strings.Contains(s, "\nworker_shutdown_timeout 1230s;\n") {
+		t.Errorf("worker_shutdown_timeout not derived from the longest read_timeout_sec:\n%s", s[:300])
+	}
+}

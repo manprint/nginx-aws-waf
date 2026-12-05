@@ -1,6 +1,6 @@
 # Terraform skeleton (AWS)
 
-Skeleton only (D30): `make tf-validate` checks it with `hashicorp/terraform:1.17.2` in Docker;
+Skeleton only (D30): `make tf-validate` checks it with `hashicorp/terraform:1.17.3` in Docker;
 this project never runs `apply`.
 
 It creates:

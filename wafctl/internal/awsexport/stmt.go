@@ -11,7 +11,7 @@ import (
 // M is a JSON object of the CreateWebACL input.
 type M = map[string]any
 
-var transformNames = map[string]string{"urlDecodeUni": "URL_DECODE_UNI", "lowercase": "LOWERCASE"}
+var transformNames = map[string]string{"urlDecodeUni": "URL_DECODE_UNI", "normalizePath": "NORMALIZE_PATH", "lowercase": "LOWERCASE"}
 
 // textTransformations maps the condition transforms; none → [{0, NONE}].
 func textTransformations(ts []string) []M {
@@ -65,11 +65,15 @@ func (c stmtCtx) condPos(k config.Cond) (M, error) {
 	case k.LabelNamespace != "":
 		return M{"LabelMatchStatement": M{"Scope": "NAMESPACE", "Key": k.LabelNamespace}}, nil
 	case k.URIPath != nil:
-		return strMatch(M{"UriPath": M{}}, k.URIPath), nil
+		s := *k.URIPath
+		s.Transform = config.PathTransforms(s.Transform)
+		return strMatch(M{"UriPath": M{}}, &s), nil
 	case k.Header != nil:
 		return strMatch(M{"SingleHeader": M{"Name": strings.ToLower(k.Header.Name)}}, k.Header), nil
 	case k.QueryArg != nil:
 		return strMatch(M{"SingleQueryArgument": M{"Name": k.QueryArg.Name}}, k.QueryArg), nil
+	case k.Body != nil:
+		return strMatch(M{"Body": M{"OversizeHandling": "CONTINUE"}}, k.Body), nil
 	case k.Method != nil:
 		var ss []M
 		for _, m := range k.Method {

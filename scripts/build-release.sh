@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the release tarball: build/nginx-aws-waf-VERSION.tar.gz (top dir nginx-aws-waf-VERSION/).
 # Contents: wafctl (linux/amd64, CGO off, version stamped), waf/, deploy/, profiles/,
-# scripts/{fetch-ip-lists.sh,install-node.sh}, docs/ (without the plans).
+# scripts/install-node.sh, docs/ (without the plans).
 set -euo pipefail
 VERSION="${1:?usage: scripts/build-release.sh VERSION}"
 [[ "$VERSION" =~ ^[0-9A-Za-z._-]+$ ]] || { echo "bad VERSION: $VERSION" >&2; exit 2; }
@@ -14,7 +14,7 @@ mkdir -p "$D/scripts" "$ROOT/build"
   go build -trimpath -ldflags "-s -w -X nginxawswaf/wafctl/internal/version.Version=$VERSION" -o "$D/wafctl" ./cmd/wafctl)
 cp -a "$ROOT/waf" "$ROOT/deploy" "$ROOT/profiles" "$D/"
 rsync -a --exclude plans "$ROOT/docs/" "$D/docs/"
-cp "$ROOT/scripts/fetch-ip-lists.sh" "$ROOT/scripts/install-node.sh" "$D/scripts/"
+cp "$ROOT/scripts/install-node.sh" "$D/scripts/"
 cp "$ROOT/README.md" "$D/"
 # nothing secret or generated may ship
 if find "$D" \( -name '*.key' -o -name 'secrets.env*' -o -name 'tokens.json' -o -name '*.pem' \) | grep -q .; then

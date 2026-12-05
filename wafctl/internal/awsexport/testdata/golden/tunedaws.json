@@ -79,6 +79,10 @@
                         },
                         {
                           "Priority": 1,
+                          "Type": "NORMALIZE_PATH"
+                        },
+                        {
+                          "Priority": 2,
                           "Type": "LOWERCASE"
                         }
                       ]
@@ -116,7 +120,11 @@
                     "TextTransformations": [
                       {
                         "Priority": 0,
-                        "Type": "NONE"
+                        "Type": "URL_DECODE_UNI"
+                      },
+                      {
+                        "Priority": 1,
+                        "Type": "NORMALIZE_PATH"
                       }
                     ]
                   }

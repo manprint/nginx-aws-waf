@@ -13,12 +13,24 @@ wafctl: ## build wafctl into wafctl/bin
 test-unit: ## go unit tests
 	cd wafctl && go test ./...
 
+VECTOR_IMAGE := timberio/vector:0.63.0-alpine
+.PHONY: test-vector check-copies lint
+test-vector: ## unit test della redazione in vector/node.yaml (Docker)
+	docker run --rm -v $(CURDIR)/deploy/vector/node.yaml:/c/node.yaml:ro -v $(CURDIR)/tests/vector:/t:ro $(VECTOR_IMAGE) test /c/node.yaml /t/node-redaction.yaml
+
+check-copies: ## i file duplicati tra le cartelle deploy* sono identici
+	./scripts/check-copies.sh
+
+lint: ## golangci-lint, govulncheck, shellcheck
+	cd wafctl && golangci-lint run && govulncheck ./...
+	git ls-files -z | xargs -0 grep -lZ '^#!.*\(ba\)\?sh' | xargs -0 shellcheck -S warning
+
 .PHONY: release
 release: ## release tarball build/nginx-aws-waf-$(VERSION).tar.gz (make release VERSION=x.y.z)
 	@[ -n "$(VERSION)" ] || { echo "usage: make release VERSION=x.y.z" >&2; exit 2; }
 	./scripts/build-release.sh $(VERSION)
 
-TF_IMAGE := hashicorp/terraform:1.17.2
+TF_IMAGE := hashicorp/terraform:1.17.3
 .PHONY: tf-validate
 tf-validate: ## terraform init (no backend) + validate of deploy/terraform in Docker (never applied)
 	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $(CURDIR)/deploy/terraform:/tf -w /tf $(TF_IMAGE) init -backend=false -input=false >/dev/null

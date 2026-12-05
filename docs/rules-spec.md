@@ -58,7 +58,7 @@ Mappa definitiva (D23, piano 001). `siteIdx` = indice del sito nella lista ordin
 | 1500000 + siteIdx·1000 + ruleIdx·10 | custom rule del sito |
 | 1600000 + siteIdx·1000 + groupIdx·10 (+0, +1) | scope-down per gruppo (fino a 100 gruppi) |
 | 1700000 + siteIdx·100 + i | path override (nginx-only) |
-| 1900001–1900099 | motore (init, `TX:raw_path`, …) |
+| 1900001–1900099 | motore (init, `TX:raw_path`, `TX:path` normalizzato per `uri_path` e `path_overrides`, …) |
 | 1910000 + siteIdx·10 + k | variabili del sito |
 | 1900800–1900930 | evaluator: 1900800/801 fail, 1900890–892 audit relevant, 1900900 SUMMARY, 1900910–913 FAIL, 1900920 BLOCK, 1900930 DEFAULT_BLOCK |
 

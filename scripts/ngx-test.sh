@@ -9,8 +9,8 @@ modsec_only=0
 if [[ "${1:-}" == "--modsec-only" ]]; then modsec_only=1; shift; fi
 dir="$(cd "${1:?usage: ngx-test.sh [--modsec-only] <runtime-dir>}" && pwd)"
 rev="$(basename "$dir")"
-img="${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/waf:latest}"
-docker image inspect "$img" >/dev/null 2>&1 || img="owasp/modsecurity-crs:4.30.0-nginx-alpine-202611190211"
+img="${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/waf:local}"   # build del lab (make lab-min-up)
+docker image inspect "$img" >/dev/null 2>&1 || img="owasp/modsecurity-crs:4.31.0-nginx-alpine-202611300311"
 lists="${WAF_DATA_DIR:-$here/.run}/lists"
 [[ -d "$lists" ]] || { echo "missing $lists (run: make lists)" >&2; exit 2; }
 R="/etc/waf/runtime/$rev"

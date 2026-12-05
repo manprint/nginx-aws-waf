@@ -53,14 +53,14 @@ docker compose up -d
 | Servizio | Immagine | Ruolo | Esposto |
 |---|---|---|---|
 | `waf` | `ghcr.io/manprint/nginx-aws-waf/aio` (pubblicata su ghcr.io; build locale da `../deploy-waf/Dockerfile` se il pull fallisce) | nginx + ModSecurity con le regole AWS WAF; unico ingresso | **:80** |
-| `nginx` | `nginx:alpine` | il "tuo" nginx: config classica Odoo + Grafana (`nginx/default.conf`) | no |
-| `odoo` | `odoo:14` | Odoo, 2 worker + longpolling sulla porta 8072 | no |
-| `odoo-init` | `odoo:14` | crea il database `odoo` al primo avvio, poi esce | — |
-| `db` | `postgres:13` | database di Odoo | no |
-| `metrics` | `timberio/vector:0.62.0` | legge i log del WAF, scrive in ClickHouse e pubblica le metriche | no |
+| `nginx` | `nginx:1.31-alpine` | il "tuo" nginx: config classica Odoo + Grafana (`nginx/default.conf`) | no |
+| `odoo` | `odoo:14.0` | Odoo, 2 worker + longpolling sulla porta 8072 | no |
+| `odoo-init` | `odoo:14.0` | crea il database `odoo` al primo avvio, poi esce | — |
+| `db` | `postgres:13.23` | database di Odoo | no |
+| `metrics` | `timberio/vector:0.63.0` | legge i log del WAF, scrive in ClickHouse e pubblica le metriche | no |
 | `clickhouse` | `clickhouse/clickhouse-server:26.8` | database dei log del WAF | **:8123**, **:9000** |
 | `prometheus` | `prom/prometheus:v3.16.0` | metriche (15 giorni) | no |
-| `grafana` | `grafana/grafana:13.2.7` | dashboard | **:3000** (diretto) e via :80 |
+| `grafana` | `grafana/grafana:13.3.2` | dashboard | **:3000** (diretto) e via :80 |
 | `init-dirs` | (WAF) | crea le cartelle in `data/` con i permessi giusti, poi esce | — |
 
 Tutti i dati sono **bind mount**, non ci sono volumi docker:
@@ -73,6 +73,10 @@ Tutti i dati sono **bind mount**, non ci sono volumi docker:
 | `data/runtime`, `data/lists`, `data/state` | config generate dal WAF, liste IP, bypass |
 | `data/raw`, `data/vector` | eventi JSONL per giorno, stato di Vector |
 | `logs/` | `access.log`, `audit.log`, `error.log` del WAF |
+
+`waf`, `metrics`, `clickhouse`, `prometheus` e `grafana` girano con `no-new-privileges`, e tutti i
+servizi hanno log Docker a rotazione (3 file da 10 MB). I body delle richieste che nginx bufferizza
+vanno su disco in `/var/cache/nginx`, non nel tmpfs `/tmp`.
 
 ## Il WAF in questo stack
 
@@ -236,9 +240,12 @@ In Grafana ▸ Alerting ▸ Alert rules, cartella **WAF**. Le regole sono in
 | Rate limit attivo | un IP è stato respinto dal rate limit (info) |
 | Errori interni del WAF | richieste con esito FAIL |
 
-Per ricevere le notifiche serve un *contact point*: Grafana ▸ Alerting ▸ Contact points, oppure
-modifica il contact point di default (email, Telegram, Slack, webhook...). Senza contact point gli
-alert si vedono comunque in Grafana e nella dashboard.
+Notifiche su Telegram: in `.env` metti `ALERT_TELEGRAM_BOT_TOKEN` (token del bot) e
+`ALERT_TELEGRAM_CHAT_ID`, poi `docker compose up -d grafana`. All'avvio `grafana/start/start.sh`
+aggiunge il contact point e la notification policy; svuotando le due variabili, al riavvio
+successivo li rimuove. Senza Telegram Grafana non notifica nessuno: per altri canali (email,
+Slack, webhook...) configura contact point e notification policy in Grafana ▸ Alerting. Gli alert
+si vedono comunque in Grafana e nella dashboard.
 
 ### Trovare un falso positivo
 
@@ -288,6 +295,12 @@ Più gli aggregati al minuto (`agg_requests_1m`, `agg_matches_1m`) usati dalle d
 Conservazione (TTL in `clickhouse/initdb/001-schema.sql`): 30 giorni per `events`, `matches` e
 `heartbeats`, 400 giorni per gli aggregati.
 
+I log di sistema di ClickHouse sono limitati in `clickhouse/config.d/waf.xml` (resta solo
+`query_log`, 7 giorni): senza limiti occupano centinaia di MB al giorno anche a traffico basso.
+Su un'installazione esistente, dopo il riavvio di ClickHouse, le vecchie tabelle si eliminano con
+`clickhouse/cleanup-system-logs.sql`; gli indici per la ricerca per `request_id`/IP si aggiungono
+con `clickhouse/initdb/005-indexes.sql` (stesso comando di `redact-existing.sql`, sotto).
+
 Paese e ASN (`country`, `asn`, `as_org`) sono vuoti finché non scarichi i database GeoIP
 ([sotto](#geoip-paese-e-asn)).
 
@@ -296,20 +309,30 @@ Paese e ASN (`country`, `asn`, `as_org`) sono vuoti finché non scarichi i datab
 Come i *redacted fields* di AWS WAF, prima di salvare un evento Vector (`vector/node.yaml`)
 maschera con `[REDACTED]`:
 
-- **Campi**: valori dei parametri e dei campi JSON o multipart con nomi come `password`, `pwd`,
-  `token`, `csrf_token`, `secret`, `api_key`, `session_id`, `otp`. Valgono per URL, query, body e
-  valori delle regole matchate.
-- **Header**: `Authorization`, `X-Openerp-Session-Id`, `X-Api-Key` e simili.
+- **Campi**: valori di parametri, campi JSON e multipart il cui nome *contiene* `pass`, `pwd`,
+  `secret`, `token`, `otp`, `csrf`, `api_key`, `session_id` e simili (quindi anche `master_pwd`,
+  `new_passwd`, `confirm_pwd`). Valgono per URL, query, referer, body e valori delle regole matchate.
+- **Form di Odoo** serializzati come `{"name": "new_password", "value": "..."}` (cambio password) e
+  password posizionali di XML-RPC/JSON-RPC (`execute_kw`, `authenticate`, servizio `db`).
+- **Header**: `Authorization`, `X-Openerp-Session-Id`, `X-Api-Key` e ogni header con `token`,
+  `secret`, `session`, `key` nel nome.
 - **Cookie** e **Set-Cookie**: restano visibili i nomi, i valori sono mascherati.
 
 In ClickHouse, Grafana e `data/raw` non finiscono quindi password né sessioni di Odoo. Il nome
-utente del login resta visibile, serve alla sezione *Login Odoo*.
+utente del login resta visibile, serve alla sezione *Login Odoo*. I test sono in
+`../tests/vector/` (`make test-vector`).
+
+**Body solo dove serve.** Il body viene salvato solo per le richieste con almeno una regola
+matchata, un errore del WAF o un blocco di default: quello delle richieste pulite contiene solo
+dati personali e non serve al tuning. Per salvarlo sempre: `WAF_AUDIT_REQUEST_BODY=all` in `.env`.
 
 Fa eccezione `logs/audit.log`, il log grezzo di ModSecurity da cui legge Vector: contiene le
-richieste complete e non va condiviso. Viene ruotato quando supera `WAF_LOG_MAX_SIZE_MB` (default
-512 MB) e le copie ruotate vengono cancellate dopo `WAF_LOG_KEEP_HOURS` (default 24 ore).
+richieste complete, è leggibile solo da root e non va condiviso. Viene ruotato ogni
+`WAF_AUDIT_MAX_AGE_HOURS` (default 24) o quando supera `WAF_LOG_MAX_SIZE_MB` (default 512 MB);
+le copie ruotate vengono cancellate dopo `WAF_LOG_KEEP_HOURS` (default 24 ore).
 
-Un'installazione creata prima della redazione può contenere dati in chiaro. Per mascherarli:
+Un'installazione creata prima di queste regole può contenere dati in chiaro e body di richieste
+pulite. Per mascherarli e svuotarli:
 
 ```sh
 docker compose exec -T clickhouse clickhouse-client -u waf_admin --password waf_admin --multiquery < clickhouse/redact-existing.sql

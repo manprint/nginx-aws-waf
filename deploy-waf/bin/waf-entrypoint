@@ -16,15 +16,16 @@ every() { # secondi comando...
 	) &
 }
 
-# hot reload: ricostruisce la config da /config e dalle variabili; reload solo se cambia (scadenza bypass compresa)
+# hot reload: render solo se cambiano config, liste o bypass attivi; reload solo se cambia la config generata
 every "${WAF_WATCH_INTERVAL:-30}" waf reload
 # rotazione log
 every "${WAF_ROTATE_INTERVAL:-300}" waf rotate
 # liste IP di reputazione (serve uscita internet verso i feed)
+is_true() { case "${1,,}" in 1 | true | yes | on) return 0 ;; *) return 1 ;; esac; }
 lu="${WAF_LISTS_UPDATE:-false}"
 case "${lu,,}" in
 1 | true | yes | on)
-	[[ ${WAF_LISTS_UPDATE_ON_START:-false} == true ]] && (waf lists-update || true) &
+	is_true "${WAF_LISTS_UPDATE_ON_START:-false}" && (waf lists-update || true) &
 	every $((${WAF_LISTS_UPDATE_HOURS:-24} * 3600)) waf lists-update
 	;;
 esac

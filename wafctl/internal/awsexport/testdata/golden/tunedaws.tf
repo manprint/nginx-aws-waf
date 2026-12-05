@@ -96,6 +96,10 @@ resource "aws_wafv2_web_acl" "waf_tunedaws" {
                 }
                 text_transformation {
                   priority = 1
+                  type     = "NORMALIZE_PATH"
+                }
+                text_transformation {
+                  priority = 2
                   type     = "LOWERCASE"
                 }
               }
@@ -131,7 +135,11 @@ resource "aws_wafv2_web_acl" "waf_tunedaws" {
                 }
                 text_transformation {
                   priority = 0
-                  type     = "NONE"
+                  type     = "URL_DECODE_UNI"
+                }
+                text_transformation {
+                  priority = 1
+                  type     = "NORMALIZE_PATH"
                 }
               }
             }

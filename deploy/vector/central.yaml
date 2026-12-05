@@ -12,6 +12,7 @@ transforms:
   route_t:
     type: route
     inputs: [from_nodes]
+    reroute_unmatched: false   # eventi senza _t scartati
     route:
       event: {type: vrl, source: 'is_string(._t) && ._t == "event"'}
       match: {type: vrl, source: 'is_string(._t) && ._t == "match"'}

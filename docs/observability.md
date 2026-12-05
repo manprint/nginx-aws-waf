@@ -227,10 +227,12 @@ L'export è in streaming e copre tutta la finestra (`--limit` non si applica).
 
 | Dove | Manopola | Default |
 |---|---|---|
-| nodo, `raw/<giorno>/` | `wafctl logs rotate --raw-days N` (timer orario) | 7 giorni |
-| nodo, log ruotati | `wafctl logs rotate --keep-hours N` | 24 ore |
+| nodo, `raw/<giorno>/` | `wafctl logs rotate --raw-days N` (timer orario) o `retention.raw_days` | 7 giorni |
+| nodo, log ruotati | `wafctl logs rotate --keep-hours N` o `retention.log_hours` | 24 ore |
+| nodo, `audit.log` (dati non redatti) | `wafctl logs rotate --audit-max-age-hours N` | ruotato ogni 24 ore |
 | ClickHouse, `events` e `matches` | `wafctl ch retention --raw-days N` (1–3650) | 30 giorni |
 | ClickHouse, `agg_*` | `wafctl ch retention --agg-days M` (M ≥ N) | 400 giorni |
+| ClickHouse, log di sistema | `clickhouse/config.d/waf.xml`: solo `query_log` (7 giorni) e `crash_log` | — |
 
 ```bash
 wafctl ch retention                    # mostra i TTL attuali
@@ -238,12 +240,33 @@ wafctl ch retention --raw-days 20      # ALTER TABLE … MODIFY TTL
 wafctl ch retention --raw-days 30 --agg-days 400
 ```
 
+## Dati sensibili
+
+Prima di scrivere eventi e match, Vector (`node.yaml`, trasformazione `shaped`) sostituisce con
+`[REDACTED]`, come i *redacted fields* di AWS WAF:
+
+- i valori di parametri (URL, query, referer, form, multipart) e campi JSON il cui nome **contiene**
+  `pass`, `pwd`, `secret`, `token`, `jwt`, `otp`, `csrf`, `credential`, `cvv`, `api_key`,
+  `access_key`, `private_key`, `session_id`, `auth_code`;
+- i form di Odoo `{"name": "...password...", "value": "..."}` e le password posizionali di
+  XML-RPC/JSON-RPC (`execute_kw`, `authenticate`, servizio `db`);
+- `Authorization`, gli header con token, chiavi o sessione nel nome, i valori di `Cookie` e
+  `Set-Cookie`;
+- i valori dei match su queste variabili.
+
+`request_body` si conserva solo per le richieste con un match, un errore (`FAIL`) o un blocco di
+default; per le richieste pulite resta vuoto (`WAF_AUDIT_REQUEST_BODY=all` nell'ambiente di Vector
+per tenerlo sempre). Il forward al centrale parte dagli eventi già redatti. Test:
+`make test-vector` (`tests/vector/node-redaction.yaml`). Per redigere i dati già salvati:
+`deploy/clickhouse/redact-existing.sql`.
+
 ## Migrazioni dello schema
 
 Il primo avvio di ClickHouse crea lo schema con i file `deploy/clickhouse/initdb/`.
 `wafctl ch migrate` applica in ordine le migrazioni incluse nel binario (`migrations/NNN-*.sql`) e le
 registra in `waf.schema_migrations`. La migrazione 001 è lo schema iniziale: se `waf.events` esiste
-già viene solo segnata come applicata. Il comando è idempotente e va lanciato dopo ogni
+già viene solo segnata come applicata. La 002 aggiunge gli indici bloom filter su `request_id` e
+`client_ip` (ricerca di una richiesta o di un IP senza leggere tutta la partizione). Il comando è idempotente e va lanciato dopo ogni
 aggiornamento di `wafctl` sul centrale (utente `waf_admin`).
 
 ## Database GeoIP

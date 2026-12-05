@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -182,6 +183,17 @@ func TestVAL9_SiteCount(t *testing.T) {
 				c.Sites = append(c.Sites, &s)
 			}
 		}, "exceed the maximum"},
+	})
+}
+
+func TestVAL10_PathOverrideCount(t *testing.T) {
+	runCases(t, []vcase{
+		{"too many", func(c *Config) {
+			for i := 0; i <= 100; i++ {
+				s0(c).PathOverrides = append(s0(c).PathOverrides,
+					PathOverride{PathPrefix: "/p" + strconv.Itoa(i), Rules: map[string]string{"NoUserAgent_HEADER": "count"}})
+			}
+		}, "path overrides exceed the maximum"},
 	})
 }
 

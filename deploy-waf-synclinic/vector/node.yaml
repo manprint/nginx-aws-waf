@@ -83,8 +83,10 @@ transforms:
       ev.http_version = string(a.proto) ?? ""
       ev.tls_protocol = string(a.ssl) ?? ""
       # Redazione dei dati sensibili (come i "redacted fields" di AWS WAF): password, token, chiavi
-      # e sessioni non arrivano mai in chiaro nei log, in ClickHouse o in Grafana.
-      ev.uri = replace(string(a.uri) ?? "", r'(?i)([?&](?:password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)=)[^&]*', "$${1}[REDACTED]")
+      # e sessioni non arrivano mai in chiaro nei log, in ClickHouse o in Grafana. I nomi sensibili
+      # si riconoscono per sottostringa (master_pwd, new_passwd, x_api_key, ...). Stesse regex in
+      # clickhouse/redact-existing.sql; test: tests/vector/ (make test-vector).
+      ev.uri = replace_with(string(a.uri) ?? "", r'(?i)([?&;][^=&?]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^=&]*=)[^&]*') -> |m| { (string(m.captures[0]) ?? "") + "[REDACTED]" }
       parts = split(ev.uri, "?", limit: 2)
       ev.path = string(parts[0]) ?? ""
       ev.query = string(parts[1]) ?? ""
@@ -96,7 +98,7 @@ transforms:
       ev.upstream_status = string(a.ust) ?? ""
       ev.upstream_addr = string(a.uaddr) ?? ""
       ev.user_agent = string(a.ua) ?? ""
-      ev.referer = string(a.ref) ?? ""
+      ev.referer = replace_with(string(a.ref) ?? "", r'(?i)([?&;][^=&?]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^=&]*=)[^&]*') -> |m| { (string(m.captures[0]) ?? "") + "[REDACTED]" }
       ev.content_type = string(a.ct) ?? ""
       ev.content_length = to_int(a.cl) ?? -1
       ev.rate_limit_status = string(a.rl) ?? ""
@@ -152,12 +154,10 @@ transforms:
           aws_post_t = 0
           if ab != 0 && ab != base { aws_post_t = 1 }
           mvar = string(ld.v) ?? ""
-          xval = truncate(string(ld.x) ?? "", 1024)
-          if match(mvar, r'(?i)(^|:)(password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)$') || match(mvar, r'(?i)^REQUEST_(HEADERS|COOKIES):(cookie|set-cookie|authorization|proxy-authorization|x-openerp-session-id|x-api-key|x-auth-token|x-csrf-token|x-csrftoken|password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)$') {
+          # valore redatto più sotto, insieme al body (prima del troncamento a 1024)
+          xval = string(ld.x) ?? ""
+          if match(mvar, r'(?i)^[a-z_]+:.*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|session|sess[_-]?id|auth[_-]?code|authorization)') || match(mvar, r'(?i)^REQUEST_(?:COOKIES:|HEADERS:(?:set-)?cookie$)') {
             xval = "[REDACTED]"
-          } else {
-            xval = replace(xval, r'(?i)((?:^|[&?])(?:password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)=)[^&]*', "$${1}[REDACTED]")
-            xval = replace(xval, r'(?i)("(?:password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)"\s*:\s*)"(?:[^"\\]|\\.)*"', "$${1}\"[REDACTED]\"")
           }
           rows = push(rows, {
             "rule_id": base,
@@ -191,8 +191,8 @@ transforms:
       ev.terminating_rule = "Default_Action"
       ev.aws_default_rule = ""
       for_each(rows) -> |_k, r| {
-        if r.rule_id == term && term != 0 { ev.terminating_rule = string!(r.rule_group) + "/" + string!(r.rule_name) }
-        if r.rule_id == awsterm && awsterm != 0 { ev.aws_default_rule = string!(r.rule_group) + "/" + string!(r.rule_name) }
+        if r.rule_id == term && term != 0 { ev.terminating_rule = r.rule_group + "/" + r.rule_name }
+        if r.rule_id == awsterm && awsterm != 0 { ev.aws_default_rule = r.rule_group + "/" + r.rule_name }
       }
       ev.terminating_type = if ev.rate_limit_status == "REJECTED" { "RATE_BASED" }
         else if term >= 1500000 && term < 1600000 { "REGULAR" }
@@ -211,24 +211,62 @@ transforms:
       for_each(object(req.headers) ?? {}) -> |hk, hv| {
         v = string(hv) ?? ""
         if match(hk, r'(?i)^(cookie|set-cookie)$') { v = replace(v, r'=[^;]*', "=[REDACTED]") }
-        else if match(hk, r'(?i)^(cookie|set-cookie|authorization|proxy-authorization|x-openerp-session-id|x-api-key|x-auth-token|x-csrf-token|x-csrftoken)$') { v = "[REDACTED]" }
+        else if match(hk, r'(?i)(authorization|pass|pwd|secret|token|jwt|otp|csrf|credential|api[_-]?key|access[_-]?key|private[_-]?key|session|auth[_-]?code)') { v = "[REDACTED]" }
+        else if match(hk, r'(?i)^(referer|location)$') { v = replace_with(v, r'(?i)([?&;][^=&?]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^=&]*=)[^&]*') -> |m| { (string(m.captures[0]) ?? "") + "[REDACTED]" } }
         rqh = set!(rqh, [hk], v)
       }
       ev.request_headers = rqh
       rsh = {}
       for_each(object(res.headers) ?? {}) -> |hk, hv| {
         v = string(hv) ?? ""
-        if match(hk, r'(?i)^(cookie|set-cookie)$') { v = replace(v, r'^([^=]*)=[^;]*', "$${1}=[REDACTED]") }
-        else if match(hk, r'(?i)^(cookie|set-cookie|authorization|proxy-authorization|x-openerp-session-id|x-api-key|x-auth-token|x-csrf-token|x-csrftoken)$') { v = "[REDACTED]" }
+        if match(hk, r'(?i)^(cookie|set-cookie)$') { v = replace_with(v, r'^([^=]*)=[^;]*') -> |m| { (string(m.captures[0]) ?? "") + "=[REDACTED]" } }
+        else if match(hk, r'(?i)(authorization|pass|pwd|secret|token|jwt|otp|csrf|credential|api[_-]?key|access[_-]?key|private[_-]?key|session|auth[_-]?code)') { v = "[REDACTED]" }
+        else if match(hk, r'(?i)^(referer|location)$') { v = replace_with(v, r'(?i)([?&;][^=&?]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^=&]*=)[^&]*') -> |m| { (string(m.captures[0]) ?? "") + "[REDACTED]" } }
         rsh = set!(rsh, [hk], v)
       }
       ev.response_headers = rsh
+      # Body delle richieste pulite (nessun match, nessun errore, nessun blocco di default): non serve
+      # al tuning e contiene dati personali. Si tiene solo con WAF_AUDIT_REQUEST_BODY=all.
+      relevant = length(rows) > 0 || ev.fail_reason != "" || (term == 0 && da == "block")
       body = string(req.body) ?? ""
-      body = replace(body, r'(?i)((?:^|&)(?:password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)=)[^&]*', "$${1}[REDACTED]")
-      body = replace(body, r'(?i)("(?:password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)"\s*:\s*)"(?:[^"\\]|\\.)*"', "$${1}\"[REDACTED]\"")
-      body = replace(body, r'(?is)(name="(?:password|passwd|pwd|new_password|confirm_password|old_pwd|new_pwd|password_confirmation|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|csrf_token|session_id|totp_token|otp)"\r?\n\r?\n)[^\r\n]*', "$${1}[REDACTED]")
-      ev.request_body = body
-      ev._rows = rows
+      if !relevant && (get_env_var("WAF_AUDIT_REQUEST_BODY") ?? "matched") != "all" { body = "" }
+      # body e valori matchati passano dalla stessa redazione (VRL non ha funzioni: un solo map_values)
+      vals = [body]
+      for_each(rows) -> |_k, r| { vals = push(vals, r.value) }
+      vals = map_values(vals) -> |sv| {
+        s = sv
+        # form/query: chiave=valore
+        s = replace_with(s, r'(?i)((?:^|[?&;])[^=&?]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^=&]*=)[^&]*') -> |m| { (string(m.captures[0]) ?? "") + "[REDACTED]" }
+        # JSON: "chiave": "valore" | numero (anche troncato)
+        s = replace_with(s, r'(?i)("[^"]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^"]*"\s*:\s*)(?:"(?:[^"\\]|\\.)*"?|-?[0-9][0-9.eE+-]*)') -> |m| { (string(m.captures[0]) ?? "") + "\"[REDACTED]\"" }
+        # JSON {"name": "old_pwd", "value": "..."} (form serializzati, es. cambio password Odoo)
+        s = replace_with(s, r'(?i)("name"\s*:\s*"[^"]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^"]*"\s*,\s*"value"\s*:\s*)"(?:[^"\\]|\\.)*"?') -> |m| { (string(m.captures[0]) ?? "") + "\"[REDACTED]\"" }
+        s = replace_with(s, r'(?i)("value"\s*:\s*)"(?:[^"\\]|\\.)*"(\s*,\s*"name"\s*:\s*"[^"]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^"]*")') -> |m| { (string(m.captures[0]) ?? "") + "\"[REDACTED]\"" + (string(m.captures[1]) ?? "") }
+        # multipart: name="..." (+ header della parte) riga vuota, valore
+        s = replace_with(s, r'(?i)(name="[^"]*(?:pass|pwd|secret|token|jwt|otp|csrf|credential|cvv|cvc|api[_-]?key|access[_-]?key|private[_-]?key|sess(?:ion)?[_-]?id|auth[_-]?code)[^"]*"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n)[^\r\n]*') -> |m| { (string(m.captures[0]) ?? "") + "[REDACTED]" }
+        # XML-RPC / JSON-RPC di Odoo: la password è posizionale (3° argomento; 1° per il servizio db)
+        s = replace_with(s, r'(?is)(<methodName>\s*(?:login|authenticate|execute|execute_kw|exec_workflow|render_report|report|report_get)\s*</methodName>\s*<params>\s*<param>.*?</param>\s*<param>.*?</param>\s*<param>\s*<value>\s*(?:<string>)?)[^<]*') -> |m| { (string(m.captures[0]) ?? "") + "[REDACTED]" }
+        if match(s, r'(?is)<methodName>\s*(?:create_database|duplicate_database|drop|dump|restore|rename|change_admin_password|migrate_databases)\s*</methodName>') {
+          s = replace(s, r'(?i)<string>[^<]*', "<string>[REDACTED]")
+          s = replace(s, r'(?i)<value>[^<]+', "<value>[REDACTED]")
+        }
+        if match(s, r'"service"\s*:\s*"(?:common|object)"') {
+          s = replace_with(s, r'("args"\s*:\s*\[\s*(?:"(?:[^"\\]|\\.)*"|[^,\]"]*)\s*,\s*(?:"(?:[^"\\]|\\.)*"|[^,\]"]*)\s*,\s*)"(?:[^"\\]|\\.)*"?') -> |m| { (string(m.captures[0]) ?? "") + "\"[REDACTED]\"" }
+        } else if match(s, r'"service"\s*:\s*"db"') {
+          s = replace_with(s, r'("args"\s*:\s*)\[(?:[^\]"]|"(?:[^"\\]|\\.)*")*\]?') -> |m| { (string(m.captures[0]) ?? "") + "\"[REDACTED]\"" }
+        }
+        s
+      }
+      ev.request_body = vals[0]
+      red = []
+      for_each(rows) -> |k, r| {
+        v = string(get(vals, [k + 1]) ?? "") ?? ""
+        # valore senza contesto che nel body compare solo nelle parti redatte (es. ARGS:...array_0.value
+        # del cambio password Odoo, XML:/* di XML-RPC): redatto per intero
+        if v == r.value && body != ev.request_body && (starts_with(r.variable, "XML") || (length(v) >= 4 && contains(body, v) && !contains(ev.request_body, v))) { v = "[REDACTED]" }
+        red = push(red, merge(r, {"value": truncate(v, 1024)}))
+      }
+      ev._rows = red
       . = ev
 
   events_out:

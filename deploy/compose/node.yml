@@ -1,13 +1,16 @@
 # WAF node (project "waf"). Use with node.host.yml (production) or node.bridge.yml (lab).
 name: waf
+x-logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}   # log dei container a rotazione
 services:
   waf:
     build:
       context: ../..
       dockerfile: waf/Dockerfile
-    image: ghcr.io/manprint/nginx-aws-waf/waf:${WAF_VERSION:-latest}
+    image: ghcr.io/manprint/nginx-aws-waf/waf:${WAF_VERSION:-local}   # costruita dal sorgente (wafctl apply = up --build)
     restart: unless-stopped
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp:size=256m"]   # pid e lock; i body delle richieste vanno su disco (/var/cache/nginx)
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     ulimits:
       nofile: 65535
     volumes:
@@ -17,9 +20,11 @@ services:
       - ${WAF_DATA_DIR}/geoip:/etc/waf/geoip:ro
       - ${WAF_DATA_DIR}/logs:/var/log/waf
   vector:
-    image: timberio/vector:0.62.0-alpine
+    image: timberio/vector:0.63.0-alpine
     restart: unless-stopped
     command: ["--config", "/etc/vector/vector.yaml", "--config", "/etc/waf/runtime/current/vector/forward.yaml"]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     volumes:
       - ../vector/node.yaml:/etc/vector/vector.yaml:ro
       - ${WAF_DATA_DIR}/runtime:/etc/waf/runtime:ro
@@ -31,5 +36,6 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
     environment:
+      WAF_AUDIT_REQUEST_BODY: ${WAF_AUDIT_REQUEST_BODY:-matched}   # matched | all (body anche delle richieste pulite)
       PROCFS_ROOT: /host/proc
       SYSFS_ROOT: /host/sys

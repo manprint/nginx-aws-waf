@@ -51,13 +51,25 @@ func CSVColumns() ([]string, error) {
 
 // Export streams the events of f to w as jsonl, csv or aws; it returns the number of rows.
 func Export(ctx context.Context, q ch.Querier, f Filter, format string, withMatches, gz bool, w io.Writer) (int, error) {
+	var zw *gzip.Writer
 	if gz {
-		zw := gzip.NewWriter(w)
-		defer zw.Close()
+		zw = gzip.NewWriter(w)
 		w = zw
 	}
 	bw := bufio.NewWriterSize(w, 256<<10)
-	defer bw.Flush()
+	n, err := export(ctx, q, f, format, withMatches, bw)
+	if ferr := bw.Flush(); err == nil {
+		err = ferr
+	}
+	if zw != nil {
+		if cerr := zw.Close(); err == nil {
+			err = cerr
+		}
+	}
+	return n, err
+}
+
+func export(ctx context.Context, q ch.Querier, f Filter, format string, withMatches bool, bw *bufio.Writer) (int, error) {
 	where, p := f.Where()
 	n := 0
 	switch format {

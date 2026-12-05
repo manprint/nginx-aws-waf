@@ -7,7 +7,7 @@ make lab-up        # stack Odoo 12/14/16/18
 make lab-legit     # = tests/legit/run.sh shop12,shop14,shop16,shop18
 ```
 
-- Gira nel container `mcr.microsoft.com/playwright:v1.65.1-noble` (servizio `playwright`,
+- Gira nel container `mcr.microsoft.com/playwright:v1.65.2-noble` (servizio `playwright`,
   profilo `tools`, `deploy/compose/lab-tools.yml`) sulla rete `waf_lab`. I nomi
   `shopNN.lab.test` sono alias di rete del container WAF (porta 8080).
 - Ogni richiesta porta `X-Waf-Test: <RUN_ID>-legit`; l'ultima riga di `run.sh` è
@@ -30,4 +30,4 @@ Differenze per versione (gestite negli helper/spec):
 - Modulo contatti: `/website_form/` (12/14) o `/website/form/` (16/18).
 - Le viste backend tengono aperto il long-polling/bus: non si usa `networkidle`.
 
-Dipendenze: `@playwright/test` 1.65.1 esatto, `package-lock.json` committato.
+Dipendenze: `@playwright/test` 1.65.2 esatto, `package-lock.json` committato.

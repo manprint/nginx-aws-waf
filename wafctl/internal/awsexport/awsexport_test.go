@@ -210,3 +210,26 @@ func TestEXP6_RateFirst(t *testing.T) {
 		t.Errorf("arn/manual step")
 	}
 }
+
+func TestEXP7_PathNormalizedBody(t *testing.T) {
+	c := stmtCtx{}
+	s, err := c.cond(config.Cond{URIPath: &config.StrMatch{StartsWith: "/a/", Transform: []string{"lowercase", "urlDecodeUni"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, tt := range s["ByteMatchStatement"].(M)["TextTransformations"].([]M) {
+		got = append(got, tt["Type"].(string))
+	}
+	if strings.Join(got, ",") != "URL_DECODE_UNI,NORMALIZE_PATH,LOWERCASE" {
+		t.Errorf("uri_path transforms %v", got)
+	}
+	s, err = c.cond(config.Cond{Body: &config.StrMatch{Regex: "^x$"}, Negate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rx := s["NotStatement"].(M)["Statement"].(M)["RegexMatchStatement"].(M)
+	if rx["RegexString"] != "^x$" || rx["FieldToMatch"].(M)["Body"].(M)["OversizeHandling"] != "CONTINUE" {
+		t.Errorf("body %v", rx)
+	}
+}

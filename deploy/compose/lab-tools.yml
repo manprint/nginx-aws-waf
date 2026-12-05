@@ -1,7 +1,7 @@
 # Lab tools (project waf, profile "tools"): run on demand inside waf_lab.
 services:
   playwright:
-    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
     profiles: [tools]
     working_dir: /work
     volumes:
@@ -19,7 +19,7 @@ services:
     networks: [lab]
   nikto:
     build: ../../lab/nikto
-    image: ghcr.io/manprint/nginx-aws-waf/nikto:latest
+    image: ghcr.io/manprint/nginx-aws-waf/nikto:local   # costruita da lab/nikto
     profiles: [tools]
     volumes:
       - ../../build/lab:/out

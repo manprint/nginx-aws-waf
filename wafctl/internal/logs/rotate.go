@@ -22,6 +22,10 @@ type Options struct {
 	KeepHours int
 	RawDays   int
 	Now       time.Time
+	// AuditMaxAge rotates a non-empty audit.log once AuditSince (last audit rotation, zero = unknown)
+	// is older than this, whatever its size: it holds request bodies and headers before redaction.
+	AuditMaxAge time.Duration
+	AuditSince  time.Time
 	// ReopenAudit makes ModSecurity open a fresh audit log (flip the slot and apply);
 	// called after access/error were reopened, only when audit.log was rotated.
 	ReopenAudit func() error
@@ -68,7 +72,11 @@ func Rotate(logsDir, rawDir string, eng Execer, o Options) (*Report, error) {
 	for _, n := range Names {
 		p := filepath.Join(logsDir, n)
 		st, err := os.Stat(p)
-		if err != nil || st.Size() <= o.MaxSize {
+		if err != nil {
+			continue
+		}
+		old := n == "audit.log" && o.AuditMaxAge > 0 && st.Size() > 0 && now.Sub(o.AuditSince) > o.AuditMaxAge
+		if st.Size() <= o.MaxSize && !old {
 			continue
 		}
 		dst := p + "." + now.Format(stampFmt)

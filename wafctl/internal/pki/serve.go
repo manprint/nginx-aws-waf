@@ -92,7 +92,7 @@ func (s *Server) allow(ip string) bool {
 // Handler returns the HTTP handler (TLS is set up by the caller, see TLSConfig).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /ca", func(w http.ResponseWriter, r *http.Request) {
 		b, err := s.Store.CAPEM()
 		if err != nil {
@@ -100,7 +100,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/x-pem-file")
-		w.Write(b)
+		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("POST /enroll", s.enroll)
 	mux.HandleFunc("POST /renew", s.renew)
@@ -187,7 +187,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, is *Issued) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(CertResponse{Cert: string(is.PEM), CA: string(ca)})
+	_ = json.NewEncoder(w).Encode(CertResponse{Cert: string(is.PEM), CA: string(ca)})
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, code int, err error) {

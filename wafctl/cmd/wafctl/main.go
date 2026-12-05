@@ -29,6 +29,7 @@ var commands = map[string]func([]string) int{
 	"node":       cmdNode,
 	"export-aws": cmdExportAWS,
 	"lists":      cmdLists,
+	"publish":    cmdPublish,
 }
 
 func usage() {

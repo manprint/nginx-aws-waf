@@ -1,6 +1,7 @@
 # Alert del WAF (Grafana ▸ Alerting ▸ Alert rules, cartella WAF). Soglie e testi si modificano direttamente qui.
-# Le notifiche vanno al contact point di default di Grafana: per riceverle (email, Telegram, Slack, webhook)
-# configura un contact point in Grafana ▸ Alerting ▸ Contact points oppure in contact-points.yaml.
+# Notifiche: con ALERT_TELEGRAM_BOT_TOKEN e ALERT_TELEGRAM_CHAT_ID in .env vanno su Telegram (grafana/start/).
+# Senza, Grafana non notifica nessuno: per altri canali configura contact point e notification policy in
+# Grafana ▸ Alerting.
 apiVersion: 1
 groups:
 - orgId: 1

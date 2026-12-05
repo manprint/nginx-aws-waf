@@ -45,8 +45,9 @@ func cmdLogs(args []string) int {
 	}
 	fs := flag.NewFlagSet("logs rotate", flag.ContinueOnError)
 	maxSize := fs.String("max-size", "512MiB", "rotate logs larger than this")
-	keep := fs.Int("keep-hours", 24, "delete rotated logs older than this")
-	rawDays := fs.Int("raw-days", 7, "delete raw/<day> dirs older than this")
+	keep := fs.Int("keep-hours", 0, "delete rotated logs older than this (0 = retention.log_hours of node.yaml, default 24)")
+	rawDays := fs.Int("raw-days", 0, "delete raw/<day> dirs older than this (0 = retention.raw_days of node.yaml, default 7)")
+	auditHours := fs.Int("audit-max-age-hours", 24, "rotate a non-empty audit.log older than this (0 = size only)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -58,22 +59,33 @@ func cmdLogs(args []string) int {
 	if err != nil {
 		return fail("%v", err)
 	}
+	if *keep <= 0 {
+		*keep = cfg.Node.Retention.LogHours
+	}
+	if *rawDays <= 0 {
+		*rawDays = cfg.Node.Retention.RawDays
+	}
 	eng, err := newEngine(cfg.Node)
 	if err != nil {
 		return fail("%v", err)
 	}
+	var since time.Time
+	if st, err := os.Stat(apply.AuditSlotPath(env.DataDir())); err == nil {
+		since = st.ModTime()
+	}
 	rep, err := logs.Rotate(filepath.Join(env.DataDir(), "logs"), filepath.Join(env.DataDir(), "raw"), eng,
-		logs.Options{MaxSize: ms, KeepHours: *keep, RawDays: *rawDays, Now: time.Now(), ReopenAudit: func() error {
-			old := apply.ReadAuditSlot(env.DataDir())
-			if err := apply.WriteAuditSlot(env.DataDir(), old+1); err != nil {
-				return err
-			}
-			if rc := doApply(env.ConfigDir(), false); rc != 0 {
-				_ = apply.WriteAuditSlot(env.DataDir(), old)
-				return fmt.Errorf("apply exit %d", rc)
-			}
-			return nil
-		}})
+		logs.Options{MaxSize: ms, KeepHours: *keep, RawDays: *rawDays, Now: time.Now(),
+			AuditMaxAge: time.Duration(*auditHours) * time.Hour, AuditSince: since, ReopenAudit: func() error {
+				old := apply.ReadAuditSlot(env.DataDir())
+				if err := apply.WriteAuditSlot(env.DataDir(), old+1); err != nil {
+					return err
+				}
+				if rc := doApply(env.ConfigDir(), false); rc != 0 {
+					_ = apply.WriteAuditSlot(env.DataDir(), old)
+					return fmt.Errorf("apply exit %d", rc)
+				}
+				return nil
+			}})
 	if rep != nil {
 		for _, r := range rep.Rotated {
 			fmt.Println("rotated", r)

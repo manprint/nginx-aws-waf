@@ -3,6 +3,7 @@ package ch
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -36,6 +37,29 @@ func TestQ3_ClientDecodesAndSurfacesErrors(t *testing.T) {
 	}
 	err = c.Query(context.Background(), "boom", nil, func(json.RawMessage) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "HTTP 500") || !strings.Contains(err.Error(), "Syntax error") {
+		t.Errorf("error not surfaced: %v", err)
+	}
+}
+
+func TestQ5_InsertSendsRowsAsBody(t *testing.T) {
+	var q, body, user string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		q, body = r.URL.Query().Get("query"), string(b)
+		user, _, _ = r.BasicAuth()
+		if strings.Contains(body, "bad") {
+			http.Error(w, "Code: 27. DB::Exception: Cannot parse", 400)
+		}
+	}))
+	defer srv.Close()
+	c := &Client{URL: srv.URL, User: "waf_ingest", Password: "x"}
+	if err := c.Insert(context.Background(), "waf.site_rules", strings.NewReader("{\"a\":1}\n")); err != nil {
+		t.Fatal(err)
+	}
+	if q != "INSERT INTO waf.site_rules FORMAT JSONEachRow" || body != "{\"a\":1}\n" || user != "waf_ingest" {
+		t.Errorf("request: q=%q body=%q user=%q", q, body, user)
+	}
+	if err := c.Insert(context.Background(), "t", strings.NewReader("bad")); err == nil || !strings.Contains(err.Error(), "HTTP 400") {
 		t.Errorf("error not surfaced: %v", err)
 	}
 }
@@ -106,7 +130,7 @@ func TestM1_MigrationsOrderedAnd001Adopted(t *testing.T) {
 			t.Errorf("not ordered: %s after %s", ms[i].Name, ms[i-1].Name)
 		}
 	}
-	extra := append(ms, Migration{Version: 2, Name: "002-x.sql"})
+	extra := append(ms[:1:1], Migration{Version: 2, Name: "002-x.sql"})
 	p, adopt := Pending(extra, map[uint32]bool{}, true)
 	if !adopt || len(p) != 1 || p[0].Version != 2 {
 		t.Errorf("existing schema: pending %v adopt %v", p, adopt)

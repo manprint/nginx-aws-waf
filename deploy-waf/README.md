@@ -65,6 +65,10 @@ configurazioni. Pubblica anche le **metriche Prometheus**.
 | `vector/` | pipeline di log e metriche | no |
 | `Dockerfile`, `bin/` | build dell'immagine del WAF | no |
 
+`waf` e `metrics` girano con `no-new-privileges`, e tutti i servizi hanno log Docker a rotazione
+(3 file da 10 MB). I body delle richieste che nginx bufferizza vanno su disco in `/var/cache/nginx`,
+non nel tmpfs `/tmp`.
+
 ## 3. Prova rapida (5 minuti)
 
 Con il nginx d'esempio e un certificato autofirmato:
@@ -225,6 +229,8 @@ Le opzioni sono tutte in `.env.example`, ciascuna con un commento. Dopo una modi
 | `METRICS_PORT` / `METRICS_BIND_ADDRESS` | 9598 / 0.0.0.0 | porta delle metriche |
 | `WAF_LISTS_UPDATE` | `false` | aggiorna ogni giorno le liste IP di reputazione (serve internet) |
 | `WAF_LOG_MAX_SIZE_MB` / `WAF_LOG_KEEP_HOURS` | 512 / 24 | rotazione dei log |
+| `WAF_AUDIT_MAX_AGE_HOURS` | 24 | ruota `audit.log` (dati in chiaro) almeno ogni N ore, 0 = solo per dimensione |
+| `WAF_AUDIT_REQUEST_BODY` | `matched` | `all` = salva il body anche delle richieste pulite |
 
 Per regole più fini (eccezioni per percorso, regole in count, allowlist IP, regole custom) servono
 i file YAML in `config/sites/`: vedi `config/examples/site-full.yaml` e `../docs/config-reference.md`.
@@ -325,12 +331,16 @@ Il campo `rid` (o `request_id`) è lo stesso valore dell'header `X-Request-ID` c
 nginx.
 
 I log vengono ruotati oltre `WAF_LOG_MAX_SIZE_MB`, compressi con gzip e cancellati dopo
-`WAF_LOG_KEEP_HOURS`. Gli eventi JSONL vengono cancellati dopo `WAF_RAW_DAYS` giorni.
+`WAF_LOG_KEEP_HOURS`; `audit.log` anche ogni `WAF_AUDIT_MAX_AGE_HOURS` (default 24). Gli eventi
+JSONL vengono cancellati dopo `WAF_RAW_DAYS` giorni.
 
-**Dati sensibili.** Negli eventi elaborati (`data/raw`, ClickHouse) password, token, `csrf_token`,
-`session_id`, chiavi API, `Authorization` e valori dei cookie diventano `[REDACTED]`, come i
-*redacted fields* di AWS WAF (`vector/node.yaml`). `logs/audit.log` invece è il log grezzo di
-ModSecurity e contiene le richieste complete: non condividerlo.
+**Dati sensibili.** Negli eventi elaborati (`data/raw`, ClickHouse) diventano `[REDACTED]`, come i
+*redacted fields* di AWS WAF (`vector/node.yaml`): i valori di parametri, campi JSON e multipart il
+cui nome contiene `pass`, `pwd`, `token`, `secret`, `otp`, `csrf`, `api_key`, `session_id` e simili,
+le password posizionali di XML-RPC/JSON-RPC (Odoo), `Authorization` e gli header con token o chiavi,
+i valori dei cookie. Il body si salva solo per le richieste con un match, un errore o un blocco di
+default (`WAF_AUDIT_REQUEST_BODY=all` per salvarlo sempre). `logs/audit.log` invece è il log grezzo
+di ModSecurity, contiene le richieste complete ed è leggibile solo da root: non condividerlo.
 
 ## 9. Metriche Prometheus
 
@@ -466,7 +476,7 @@ Sul PC con il repository e accesso a internet:
 ```sh
 cd deploy-waf
 docker compose pull waf metrics      # oppure: docker compose build
-docker save ghcr.io/manprint/nginx-aws-waf/aio:latest timberio/vector:0.62.0-alpine | gzip > waf-images.tar.gz
+docker save ghcr.io/manprint/nginx-aws-waf/aio:d8c81459 timberio/vector:0.63.0-alpine | gzip > waf-images.tar.gz
 tar czf deploy-waf.tar.gz --exclude='logs/*.log*' --exclude='data/*/*' ../deploy-waf
 ```
 
@@ -504,7 +514,8 @@ pubblicata le scarica a ogni build). Con una build locale, per averle aggiornate
 
 - L'immagine `ghcr.io/manprint/nginx-aws-waf/aio` contiene nginx con libmodsecurity v3, il catalogo delle regole
   (`../waf/catalog/rules.yaml`), i profili, le liste IP e `wafctl`.
-- All'avvio, e ogni `WAF_WATCH_INTERVAL` secondi, il container:
+- All'avvio, e ogni `WAF_WATCH_INTERVAL` secondi se `config/`, le liste o i bypass attivi sono
+  cambiati, il container:
   1. costruisce la configurazione da `.env` e `config/`;
   2. la traduce con `wafctl` in config nginx + ModSecurity, in una nuova versione sotto
      `/etc/waf/runtime/<rev>`;
@@ -512,7 +523,8 @@ pubblicata le scarica a ogni build). Con una build locale, per averle aggiornate
      log del container;
   4. sposta il puntatore `current` alla nuova versione e ricarica nginx senza interrompere le
      connessioni.
-- Le ultime 5 versioni restano disponibili per `waf rollback`.
+- Le ultime 5 versioni restano disponibili per `waf rollback`, che resta attivo finché `config/` non
+  cambia o il container non riparte.
 - La pipeline Vector (`vector/node.yaml`) unisce `access.log` e `audit.log` in un evento per
   richiesta, con la regola che ha bloccato, le label AWS e l'azione. `vector/metrics.yaml` ne
   ricava le metriche.
@@ -537,7 +549,8 @@ Tag:
 | `<sha8>` (es. `937d746a`) | ogni build: i primi 8 caratteri del commit |
 | `vX.Y.Z` | push di un tag git `vX.Y.Z` (`git tag v1.0.0 && git push origin v1.0.0`) |
 
-I riferimenti nel repository usano `latest`. In produzione conviene fissare una versione nel `.env`:
+I compose del repository fissano uno `<sha8>` (oggi `d8c81459`), mai `latest`: dopo una build va
+aggiornato a mano. Per usare un'altra versione senza toccare il compose, nel `.env`:
 
 ```sh
 WAF_IMAGE=ghcr.io/manprint/nginx-aws-waf/aio:v1.0.0

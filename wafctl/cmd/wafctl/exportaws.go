@@ -73,7 +73,9 @@ func cmdExportAWS(args []string) int {
 		fmt.Fprintf(os.Stderr, "warning: lossy: %s (omitted)\n", r)
 	}
 	if *out == "-" {
-		os.Stdout.Write(b)
+		if _, err := os.Stdout.Write(b); err != nil {
+			return fail("%v", err)
+		}
 		return 0
 	}
 	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {

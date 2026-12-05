@@ -282,7 +282,7 @@ func validateWAF(v *vctx, cfg *Config, cat *catalog.Catalog, w *WAF) {
 			v.err(p+".name", "duplicate custom rule %q", r.Name)
 		}
 		seen[r.Name] = true
-		if r.Slot != "start" && !(len(r.Slot) > 6 && r.Slot[:6] == "after:" && enabled[r.Slot[6:]]) {
+		if g, ok := strings.CutPrefix(r.Slot, "after:"); r.Slot != "start" && (!ok || g == "" || !enabled[g]) {
 			v.err(p+".slot", "slot %q must be start or after:<enabled group name>", r.Slot)
 		}
 		if !in(r.Action, "block", "allow", "count") {
@@ -308,7 +308,10 @@ func validateWAF(v *vctx, cfg *Config, cat *catalog.Catalog, w *WAF) {
 			v.err("geo_block.action", "action %q not in {block,count}", gb.Action)
 		}
 	}
-	// rule 8
+	// rule 8 (ids 1700000+site*100+j: at most 100 per site)
+	if len(w.PathOverrides) > 100 {
+		v.err("path_overrides", "%d path overrides exceed the maximum of 100", len(w.PathOverrides))
+	}
 	for i, po := range w.PathOverrides {
 		p := fmt.Sprintf("path_overrides[%d]", i)
 		if len(po.PathPrefix) == 0 || po.PathPrefix[0] != '/' {
@@ -416,6 +419,8 @@ func validateMatch(v *vctx, cfg *Config, cat *catalog.Catalog, p string, m *Matc
 			validateStr(v, cp+".header", c.Header, true)
 		case "query_arg":
 			validateStr(v, cp+".query_arg", c.QueryArg, true)
+		case "body":
+			validateStr(v, cp+".body", c.Body, false)
 		case "method":
 			if len(c.Method) == 0 {
 				v.err(cp+".method", "method list must not be empty")

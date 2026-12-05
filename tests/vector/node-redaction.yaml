@@ -1,0 +1,274 @@
+# Unit test Vector per la redazione in vector/node.yaml (transform "shaped").
+#   make test-vector   (vector test deploy/vector/node.yaml tests/vector/node-redaction.yaml)
+# Ogni evento ha un match innocuo su REQUEST_URI, così il body viene tenuto e redatto
+# (senza match il body delle richieste pulite viene scartato: test "clean-allow-drops-body").
+tests:
+  - name: odoo-change-password-name-value
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t1", "access": {"msec": "1700000000.000", "site": "s", "app": "odoo", "uri": "/web/session/change_password", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_URI;x=/web/session/change_password", "tags": ["awswaf-rule:G/R", "awswaf-label:l"]}},
+                 {"message": "AWSWAF_SUMMARY", "details": {"data": "site=s;mode=enforce;term=0;ta=none;aws=0;da=allow;fail=none"}}],
+                 "request": {"headers": {}, "body": "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"fields\":[{\"name\":\"old_pwd\",\"value\":\"Vecchia123\"},{\"name\":\"new_password\",\"value\":\"Nuova456\"},{\"value\":\"Nuova456\",\"name\":\"confirm_pwd\"},{\"name\":\"note\",\"value\":\"visibile\"}]}}"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              b = string!(.request_body)
+              assert!(!contains(b, "Vecchia123"), b)
+              assert!(!contains(b, "Nuova456"), b)
+              assert!(contains(b, "{\"name\":\"old_pwd\",\"value\":\"[REDACTED]\"}"), b)
+              assert!(contains(b, "{\"value\":\"[REDACTED]\",\"name\":\"confirm_pwd\"}"), b)
+              assert!(contains(b, "\"value\":\"visibile\""), b)
+
+  - name: json-keys-substring-and-numbers
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t2", "access": {"msec": "1700000000.000", "uri": "/web/dataset/call_kw", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_URI;x=/web/dataset/call_kw", "tags": []}}],
+                 "request": {"headers": {}, "body": "{\"params\":{\"model\":\"change.password.user\",\"args\":[[5],{\"new_passwd\":\"Segreta789\",\"otp\":123456,\"X-Api-Key\":\"k1\",\"login\":\"mario\"}]}}"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              b = string!(.request_body)
+              assert!(!contains(b, "Segreta789"), b)
+              assert!(!contains(b, "123456"), b)
+              assert!(!contains(b, "k1"), b)
+              assert!(contains(b, "\"login\":\"mario\""), b)
+              assert!(contains(b, "\"model\":\"change.password.user\""), b)
+
+  - name: form-urlencoded-master-pwd
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t3", "access": {"msec": "1700000000.000", "uri": "/web/database/drop", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_URI;x=/web/database/drop", "tags": []}}],
+                 "request": {"headers": {}, "body": "master_pwd=Master%211&name=prod&login=admin&password=PwForm&csrf_token=abc"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.request_body, "master_pwd=[REDACTED]&name=prod&login=admin&password=[REDACTED]&csrf_token=[REDACTED]")
+
+  - name: multipart-with-part-headers
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t4", "access": {"msec": "1700000000.000", "uri": "/web/login", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_URI;x=/web/login", "tags": []}}],
+                 "request": {"headers": {}, "body": "--b\r\nContent-Disposition: form-data; name=\"login\"\r\n\r\nadmin\r\n--b\r\nContent-Disposition: form-data; name=\"password\"\r\nContent-Type: text/plain\r\n\r\nPwMultipart\r\n--b--\r\n"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              b = string!(.request_body)
+              assert!(!contains(b, "PwMultipart"), b)
+              assert!(contains(b, "\r\n\r\nadmin\r\n"), b)
+              assert!(contains(b, "[REDACTED]"), b)
+
+  - name: odoo-xmlrpc-positional-password
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t5", "access": {"msec": "1700000000.000", "uri": "/xmlrpc/2/object", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_URI;x=/xmlrpc/2/object", "tags": []}}],
+                 "request": {"headers": {}, "body": "<?xml version='1.0'?>\n<methodCall>\n<methodName>execute_kw</methodName>\n<params>\n<param>\n<value><string>prod</string></value>\n</param>\n<param>\n<value><int>2</int></value>\n</param>\n<param>\n<value><string>ApiKeySegreta</string></value>\n</param>\n<param>\n<value><string>res.partner</string></value>\n</param>\n</params>\n</methodCall>\n"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              b = string!(.request_body)
+              assert!(!contains(b, "ApiKeySegreta"), b)
+              assert!(contains(b, "<string>prod</string>"), b)
+              assert!(contains(b, "<string>res.partner</string>"), b)
+
+  - name: odoo-jsonrpc-object-and-db
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t6", "access": {"msec": "1700000000.000", "uri": "/jsonrpc", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_URI;x=/jsonrpc", "tags": []}}],
+                 "request": {"headers": {}, "body": "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"service\":\"object\",\"method\":\"execute_kw\",\"args\":[\"prod\", 2, \"ApiKeySegreta\", \"res.partner\", \"search\", []]}}"},
+                 "response": {"headers": {}}}}
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t7", "access": {"msec": "1700000000.000", "uri": "/jsonrpc", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_URI;x=/jsonrpc", "tags": []}}],
+                 "request": {"headers": {}, "body": "{\"params\":{\"service\":\"db\",\"method\":\"drop\",\"args\":[\"MasterSegreta\",\"prod\"]}}"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              b = string!(.request_body)
+              assert!(!contains(b, "Segreta"), b)
+              assert!(contains(b, "\"prod\""), b)
+
+  - name: uri-referer-headers
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t8", "access": {"msec": "1700000000.000", "uri": "/web/reset_password?token=TokSegreto&db=prod", "ref": "https://x/web/signup?redirect=/web&access_token=AT1", "method": "GET"},
+               "audit": {"messages": [],
+                 "request": {"headers": {"Cookie": "session_id=Sess123; frontend_lang=it_IT", "Authorization": "Basic Zm9v", "X-Openerp-Session-Id": "abc", "Referer": "https://x/?access_token=AT1", "User-Agent": "UA1"}},
+                 "response": {"headers": {"Set-Cookie": "session_id=NewSess; Path=/", "Location": "/web?db=prod&token=Loc1"}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.uri, "/web/reset_password?token=[REDACTED]&db=prod")
+              assert_eq!(.path, "/web/reset_password")
+              assert_eq!(.referer, "https://x/web/signup?redirect=/web&access_token=[REDACTED]")
+              assert_eq!(.request_headers.Cookie, "session_id=[REDACTED]; frontend_lang=[REDACTED]")
+              assert_eq!(.request_headers.Authorization, "[REDACTED]")
+              assert_eq!(.request_headers."X-Openerp-Session-Id", "[REDACTED]")
+              assert_eq!(.request_headers.Referer, "https://x/?access_token=[REDACTED]")
+              assert_eq!(.request_headers."User-Agent", "UA1")
+              assert_eq!(.response_headers."Set-Cookie", "session_id=[REDACTED]; Path=/")
+              assert_eq!(.response_headers.Location, "/web?db=prod&token=[REDACTED]")
+
+  - name: match-values
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t9", "access": {"msec": "1700000000.000", "uri": "/web/dataset/call_kw", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=ARGS:new_passwd;x=Segreta789", "tags": []}},
+                 {"message": "AWSWAF 1100200", "details": {"ruleId": "1100201", "data": "a=count;tb=0;ab=0;sc=1;v=REQUEST_BODY;x={\"params\":{\"login\":\"mario\",\"password\":\"Tronc", "tags": []}},
+                 {"message": "AWSWAF 1100300", "details": {"ruleId": "1100301", "data": "a=count;tb=0;ab=0;sc=1;v=ARGS:q;x=<script>alert(1)</script>", "tags": []}}],
+                 "request": {"headers": {}, "body": ""},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: matches_out
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.variable, "ARGS:new_passwd")
+              assert_eq!(.value, "[REDACTED]")
+      - extract_from: matches_out
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.variable, "REQUEST_BODY")
+              assert_eq!(.value, "{\"params\":{\"login\":\"mario\",\"password\":\"[REDACTED]\"")
+      - extract_from: matches_out
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.variable, "ARGS:q")
+              assert_eq!(.value, "<script>alert(1)</script>")
+
+  - name: clean-allow-drops-body
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t10", "access": {"msec": "1700000000.000", "uri": "/web/login", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF_SUMMARY", "details": {"data": "site=s;mode=enforce;term=0;ta=none;aws=0;da=allow;fail=none"}}],
+                 "request": {"headers": {}, "body": "login=mario&note=dati+clinici"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.action, "ALLOW")
+              assert_eq!(.request_body, "")
+
+  - name: default-block-keeps-body
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t11", "access": {"msec": "1700000000.000", "uri": "/x", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF_SUMMARY", "details": {"data": "site=s;mode=count;term=0;ta=none;aws=0;da=block;fail=none"}}],
+                 "request": {"headers": {}, "body": "{\"params\":{\"model\":\"res.partner\",\"method\":\"read\",\"args\":[[1]]}}"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.request_body, "{\"params\":{\"model\":\"res.partner\",\"method\":\"read\",\"args\":[[1]]}}")
+
+  - name: match-value-only-in-redacted-body-part
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t12", "access": {"msec": "1700000000.000", "uri": "/web/session/change_password", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=ARGS:json.params.fields.array_1.value;x=Nu'--ova456", "tags": []}},
+                 {"message": "AWSWAF 1100200", "details": {"ruleId": "1100201", "data": "a=count;tb=0;ab=0;sc=1;v=ARGS:json.params.fields.array_2.value;x=<b>ciao</b>", "tags": []}}],
+                 "request": {"headers": {}, "body": "{\"params\":{\"fields\":[{\"name\":\"old_pwd\",\"value\":\"Vecchia123\"},{\"name\":\"new_password\",\"value\":\"Nu'--ova456\"},{\"name\":\"note\",\"value\":\"<b>ciao</b>\"}]}}"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: matches_out
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.rule_id, 1100100)
+              assert_eq!(.value, "[REDACTED]")
+      - extract_from: matches_out
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.rule_id, 1100200)
+              assert_eq!(.value, "<b>ciao</b>")
+
+  - name: odoo-xmlrpc-db-service
+    inputs:
+      - insert_at: shaped
+        type: vrl
+        source: |
+          . = {"rid": "t13", "access": {"msec": "1700000000.000", "uri": "/xmlrpc/2/db", "method": "POST"},
+               "audit": {"messages": [
+                 {"message": "AWSWAF 1100100", "details": {"ruleId": "1100101", "data": "a=count;tb=0;ab=0;sc=1;v=XML:/*;x=change_admin_passwordMasterVecchiaMasterNuova", "tags": []}}],
+                 "request": {"headers": {}, "body": "<?xml version='1.0'?><methodCall><methodName>change_admin_password</methodName><params><param><value><string>MasterVecchia</string></value></param><param><value>MasterNuova</value></param></params></methodCall>"},
+                 "response": {"headers": {}}}}
+    outputs:
+      - extract_from: shaped
+        conditions:
+          - type: vrl
+            source: |
+              b = string!(.request_body)
+              assert!(!contains(b, "Master"), b)
+              assert!(contains(b, "<methodName>change_admin_password</methodName>"), b)
+      - extract_from: matches_out
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.value, "[REDACTED]")

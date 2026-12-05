@@ -48,7 +48,10 @@ func condLink(c config.Cond, cat *catalog.Catalog) (variable, op string, transfo
 		return "", "", nil, fmt.Errorf("unknown label namespace %q", c.LabelNamespace)
 	case "uri_path":
 		op, err := strOp(c.URIPath)
-		return "TX:raw_path", op, c.URIPath.Transform, err
+		return "TX:path", op, config.PathTransforms(c.URIPath.Transform)[2:], err
+	case "body":
+		op, err := strOp(c.Body)
+		return "REQUEST_BODY", op, c.Body.Transform, err
 	case "header":
 		op, err := strOp(c.Header)
 		return "REQUEST_HEADERS:" + c.Header.Name, op, c.Header.Transform, err

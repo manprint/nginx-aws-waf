@@ -38,7 +38,7 @@ func TestR5_NegatedCondition(t *testing.T) {
 	for _, want := range []string{
 		fmt.Sprintf(`SecRule &TX:c%d_2 "@eq 0" "t:none,setvar:tx.hit_%d=1"`, N, N),
 		fmt.Sprintf(`SecRule TX:c%d_1 "@eq 1" "t:none,chain"`, N),
-		fmt.Sprintf(`SecRule TX:raw_path "@beginsWith /web/dataset/" "t:none,setvar:tx.c%d_2=1"`, N),
+		fmt.Sprintf(`SecRule TX:path "@beginsWith /web/dataset/" "t:none,setvar:tx.c%d_2=1"`, N),
 		fmt.Sprintf(`"id:%d,phase:2,pass,nolog,chain"`, N+8),
 	} {
 		if !strings.Contains(main, want) {
@@ -111,5 +111,21 @@ func TestR8_TooManyConditions(t *testing.T) {
 	_, err := Render(cfg, testCat(t), nil, Options{Now: fixedNow, Version: "test"})
 	if err == nil || !strings.Contains(err.Error(), "exceed the maximum of 6") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestR5b_PathNormalizedAndBody(t *testing.T) {
+	path := config.Cond{URIPath: &config.StrMatch{Regex: "^/wp-admin/", Transform: []string{"urlDecodeUni", "lowercase"}}}
+	v, op, ts, err := condLink(path, nil)
+	if err != nil || v != "TX:path" || op != "@rx ^/wp-admin/" || strings.Join(ts, ",") != "lowercase" {
+		t.Errorf("uri_path → %s %q %v %v", v, op, ts, err)
+	}
+	body := config.Cond{Body: &config.StrMatch{Contains: "model"}}
+	if v, op, _, err := condLink(body, nil); err != nil || v != "REQUEST_BODY" || op != "@contains model" {
+		t.Errorf("body → %s %q %v", v, op, err)
+	}
+	main := string(renderDir(t, fixtureDir).Files["modsec/main.conf"])
+	if !strings.Contains(main, `t:none,t:urlDecodeUni,t:normalizePath,capture,setvar:'tx.path=%{TX.1}'`) {
+		t.Error("rule 1900005 (TX:path) missing")
 	}
 }

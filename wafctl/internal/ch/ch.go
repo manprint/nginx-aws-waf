@@ -62,9 +62,27 @@ func (c *Client) Query(ctx context.Context, sql string, params map[string]string
 	for k, p := range params {
 		v.Set("param_"+k, p)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/?"+v.Encode(), bytes.NewBufferString(sql))
+	body, err := c.post(ctx, v, bytes.NewBufferString(sql))
 	if err != nil {
 		return err
+	}
+	defer body.Close()
+	return decodeLines(body, out)
+}
+
+// Insert POSTs JSONEachRow lines into table (a constant name, never user input).
+func (c *Client) Insert(ctx context.Context, table string, rows io.Reader) error {
+	body, err := c.post(ctx, url.Values{"query": {"INSERT INTO " + table + " FORMAT JSONEachRow"}}, rows)
+	if err != nil {
+		return err
+	}
+	return body.Close()
+}
+
+func (c *Client) post(ctx context.Context, v url.Values, body io.Reader) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/?"+v.Encode(), body)
+	if err != nil {
+		return nil, err
 	}
 	if c.User != "" {
 		req.SetBasicAuth(c.User, c.Password)
@@ -75,14 +93,14 @@ func (c *Client) Query(ctx context.Context, sql string, params map[string]string
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("clickhouse: %w", err)
+		return nil, fmt.Errorf("clickhouse: %w", err)
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return fmt.Errorf("clickhouse: HTTP %d: %s", resp.StatusCode, bytes.TrimSpace(b))
+		return nil, fmt.Errorf("clickhouse: HTTP %d: %s", resp.StatusCode, bytes.TrimSpace(b))
 	}
-	return decodeLines(resp.Body, out)
+	return resp.Body, nil
 }
 
 // decodeLines streams one JSON object per line to out.

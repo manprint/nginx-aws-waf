@@ -1,0 +1,7 @@
+# Telegram disattivato dopo essere stato attivo: start.sh lo applica una volta sola per rimuovere
+# contact point e policy (poi gli alert tornano al contact point di default di Grafana).
+apiVersion: 1
+resetPolicies: [1]
+deleteContactPoints:
+  - orgId: 1
+    uid: waf-telegram

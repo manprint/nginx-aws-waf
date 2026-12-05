@@ -58,7 +58,13 @@ func (r *renderer) mainConf() (string, error) {
 	l.E("SecAuditLogType Serial")
 	l.E("SecAuditLog " + AuditLogPath(r.opt.AuditSlot))
 	l.E("SecAuditLogParts ABCFHZ")
-	l.E("SecAuditLogFileMode 0644")
+	// body e header in chiaro (la redazione la fa Vector): leggibile solo da root, tranne nel lab (test e2e).
+	// libmodsecurity 3 ignora la direttiva per il log Serial: il file lo crea 0600 apply.EnsureAuditLog.
+	if n.Lab.Enabled {
+		l.E("SecAuditLogFileMode 0644")
+	} else {
+		l.E("SecAuditLogFileMode 0600")
+	}
 	if n.GeoIP.Enabled {
 		l.E("SecGeoLookupDb /etc/waf/geoip/GeoLite2-Country.mmdb")
 	}
@@ -67,6 +73,9 @@ func (r *renderer) mainConf() (string, error) {
 	l.F(`SecRule &TX:site "@eq 0" "id:1900001,phase:1,pass,nolog,%s"`, strings.Join(init, ","))
 	l.E(`SecAction "id:1900002,phase:1,pass,nolog,setvar:tx.term=0,setvar:tx.term_action=none,setvar:tx.awsterm=0,setvar:tx.fail=none,ctl:forceRequestBodyVariable=On"`)
 	l.E(`SecRule REQUEST_URI_RAW "@rx ^([^?#]*)" "id:1900003,phase:1,pass,nolog,capture,setvar:'tx.raw_path=%{TX.1}'"`)
+	// TX:path = path decodificato e normalizzato (niente ./, ../, //): lo usano uri_path e path_overrides,
+	// così /wp-admin/post.php/../../wp-login.php non ricade nelle eccezioni del primo percorso.
+	l.E(`SecRule TX:raw_path "@rx (?s)^(.*)$" "id:1900005,phase:1,pass,nolog,t:none,t:urlDecodeUni,t:normalizePath,capture,setvar:'tx.path=%{TX.1}'"`)
 	if n.GeoIP.Enabled {
 		l.E(`SecRule REMOTE_ADDR "@geoLookup" "id:1900004,phase:1,pass,nolog,chain"`)
 		l.E(`SecRule GEO:COUNTRY_CODE "@rx ^[A-Z]{2}$" "t:none,setvar:'tx.geo_cc=%{GEO.COUNTRY_CODE}'"`)

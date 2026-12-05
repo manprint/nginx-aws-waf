@@ -125,8 +125,8 @@ prune() {
 }
 
 wait_rev() { # attende che i worker servano la rev $1
-	local i
-	for i in $(seq 1 30); do
+	local _
+	for _ in $(seq 1 30); do
 		[[ "$(wget -qO- http://127.0.0.1:8090/__rev 2>/dev/null)" == "$RT/$1" ]] && return 0
 		sleep 0.5
 	done
@@ -146,23 +146,51 @@ switch_to() { # rev
 
 lists_sum() { cat /etc/waf/lists/*.txt 2>/dev/null | md5sum | cut -d' ' -f1; }
 
+# Impronta di ciò che legge `wafctl render`: se non cambia, il giro del watch (ogni 10-30 s) non
+# rigenera la config. L'unico input che dipende dal tempo sono i bypass: conta quali sono attivi
+# (until in UTC, RFC3339, confrontato al secondo come stringa; >= perché wafctl confronta i
+# nanosecondi: quando qui risulta scaduto, lo è anche per wafctl).
+inputs_sum() {
+	local now
+	now="$(date -u +%Y-%m-%dT%H:%M:%S)"
+	{
+		find "$SRC" "$STATE/config" -type f -exec md5sum {} + 2>/dev/null | sort
+		ls /etc/waf/lists 2>/dev/null
+		cat "$STATE/audit-slot" 2>/dev/null
+		env | grep '^WAF_' | sort
+		sed -n 's/^ *until: *"\{0,1\}\([0-9T:-]\{19\}\).*/\1/p' "$STATE/config/bypass.yaml" 2>/dev/null |
+			awk -v now="$now" '{ print ($1 >= now) }'
+		true # file mancanti (prima installazione) non sono un errore
+	} | md5sum | cut -d' ' -f1
+}
+
+reload_lists() { # le liste (@ipMatchFromFile) si rileggono solo al reload di nginx
+	[[ $1 != "$(cat "$STATE/lists.sum" 2>/dev/null)" ]] && nginx_running || return 0
+	nginx -s reload -c "$RT/current/nginx/nginx.conf"
+	echo "$1" >"$STATE/lists.sum"
+	log "liste IP cambiate: nginx ricaricato"
+}
+
+publish_pending() { [[ "$(cat "$STATE/published.rev" 2>/dev/null)" == "$(readlink "$RT/current" 2>/dev/null)" ]] || publish; }
+
 do_reload() {
-	local force=0 new rev cur lsum
+	local force=0 new rev cur isum
 	[[ ${1:-} == -f ]] && force=1
+	cur="$(readlink "$RT/current" 2>/dev/null || true)"
+	isum="$(inputs_sum)"
+	if ((force == 0)) && [[ -n $cur && -e $RT/$cur && $isum == "$(cat "$STATE/inputs.sum" 2>/dev/null)" ]]; then
+		reload_lists "$(lists_sum)"
+		publish_pending
+		return 0
+	fi
 	build_config
 	new="$(wafctl render)" || die "render fallito (config non valida?)"
 	rev="${new##*/}"
-	cur="$(readlink "$RT/current" 2>/dev/null || true)"
-	lsum="$(lists_sum)"
 	if ((force == 0)) && [[ -n $cur && -e $RT/$cur && ${cur##*-} == "${rev##*-}" ]]; then
 		rm -rf "$new" # stessa config (stesso hash)
-		if [[ $lsum != "$(cat "$STATE/lists.sum" 2>/dev/null)" ]] && nginx_running; then
-			# le liste (@ipMatchFromFile) si rileggono solo al reload di nginx
-			nginx -s reload -c "$RT/current/nginx/nginx.conf"
-			echo "$lsum" >"$STATE/lists.sum"
-			log "liste IP cambiate: nginx ricaricato"
-		fi
-		publish
+		reload_lists "$(lists_sum)"
+		echo "$isum" >"$STATE/inputs.sum"
+		publish_pending
 		return 0
 	fi
 	if ! nginx -t -q -c "$new/nginx/nginx.conf"; then
@@ -170,16 +198,20 @@ do_reload() {
 		die "nginx -t fallito: la config attiva resta ${cur:-nessuna}"
 	fi
 	switch_to "$rev"
-	echo "$lsum" >"$STATE/lists.sum"
+	lists_sum >"$STATE/lists.sum"
+	echo "$isum" >"$STATE/inputs.sum"
 	prune
 	publish
 }
 
 # config attiva → ClickHouse (waf.site_rules), in background; no-op senza WAF_CH_INGEST_PASSWORD o se già pubblicata
-publish() { [[ -n ${WAF_CH_INGEST_PASSWORD:-} ]] && { waf-publish "$@" || true; } 9>&- & return 0; }
+publish() { [[ -n ${WAF_CH_INGEST_PASSWORD:-} ]] && { wafctl publish || true; } 9>&- & return 0; }
 
 do_rotate() {
-	local max=$((${WAF_LOG_MAX_SIZE_MB:-512} * 1024 * 1024)) ts reopen=0 audit=0 f slot
+	local max=$((${WAF_LOG_MAX_SIZE_MB:-512} * 1024 * 1024)) ts reopen=0 audit=0 f slot last
+	# audit.log ha body e header prima della redazione: si ruota anche per età (audit-slot = ultima rotazione)
+	local age=$((${WAF_AUDIT_MAX_AGE_HOURS:-24} * 3600))
+	last="$(stat -c %Y "$STATE/audit-slot" 2>/dev/null || echo 0)"
 	ts="$(date -u +%Y%m%dT%H%M%SZ)"
 	for f in access.log error.log; do
 		if [[ -f /var/log/waf/$f ]] && (($(stat -c %s "/var/log/waf/$f") > max)); then
@@ -187,7 +219,7 @@ do_rotate() {
 			reopen=1
 		fi
 	done
-	if [[ -f /var/log/waf/audit.log ]] && (($(stat -c %s /var/log/waf/audit.log) > max)); then
+	if [[ -s /var/log/waf/audit.log ]] && { (($(stat -c %s /var/log/waf/audit.log) > max)) || ((age > 0 && $(date +%s) - last > age)); }; then
 		mv /var/log/waf/audit.log "/var/log/waf/audit.log.$ts"
 		audit=1
 	fi
@@ -234,7 +266,10 @@ validate) build_config && exec wafctl validate "$@" ;;
 explain) exec wafctl explain "$@" ;;
 reload | apply) exec 9>"$LOCK"; flock 9; seed; do_reload "$@" ;;
 rollback)
-	[[ -n ${1:-} && -d $RT/$1 ]] || die "usage: waf rollback <rev>  (rev in: $(ls "$RT" | grep -v current | tr '\n' ' '))"
+	if [[ -z ${1:-} || ! -d $RT/$1 ]]; then
+		revs=("$RT"/2*-*)
+		die "usage: waf rollback <rev>  (rev in: ${revs[*]##*/})"
+	fi
 	exec 9>"$LOCK"; flock 9
 	nginx -t -q -c "$RT/$1/nginx/nginx.conf" || die "nginx -t fallito su $1"
 	switch_to "$1"
@@ -253,7 +288,7 @@ bypass)
 lists-update) exec 9>"$LOCK"; flock 9; do_lists_update "$@" ;;
 rotate) exec 9>"$LOCK"; flock 9; do_rotate ;;
 status) do_status ;;
-publish) exec waf-publish --force ;;
+publish) exec wafctl publish --force ;;
 wafctl) exec wafctl "$@" ;;
 _init) seed; build_config; do_reload -f ;; # usato dall'entrypoint (nginx non ancora avviato)
 help | -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;

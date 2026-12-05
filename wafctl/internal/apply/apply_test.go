@@ -128,3 +128,39 @@ func TestA3_ReloadNotLoadedRestoresCurrent(t *testing.T) {
 		t.Errorf("current -> %s, want %s", got, old)
 	}
 }
+
+func TestEnsureAuditLog(t *testing.T) {
+	d := t.TempDir()
+	if err := EnsureAuditLog(d, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(d, "logs", "audit.log")); !os.IsNotExist(err) {
+		t.Fatalf("no logs dir: audit.log must not be created, got %v", err)
+	}
+	logs := filepath.Join(d, "logs")
+	if err := os.MkdirAll(logs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(logs, "audit.log.20260101T000000Z")
+	if err := os.WriteFile(old, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureAuditLog(d, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(logs, "audit.log")); !os.IsNotExist(err) {
+		t.Fatal("lab: audit.log must be left to ModSecurity")
+	}
+	if err := EnsureAuditLog(d, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(logs, "audit.log"), old} {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: mode %o, want 600", p, fi.Mode().Perm())
+		}
+	}
+}

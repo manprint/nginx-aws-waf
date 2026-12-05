@@ -17,6 +17,12 @@ Mount del container `waf`: `runtime` → `/etc/waf/runtime` (ro), `lists` → `/
 `certs` → `/etc/waf/certs` (ro), `geoip` → `/etc/waf/geoip` (ro), `logs` → `/var/log/waf`.
 Certificati e chiavi non vanno mai in git.
 
+I body delle richieste e le risposte bufferizzate da nginx vanno in `/var/cache/nginx` (disco del
+container), non nel tmpfs `/tmp` (RAM, limitato a 256 MB). I container hanno
+`no-new-privileges` e log Docker a rotazione (`json-file`, 3 file da 10 MB). Sul centrale Grafana
+e Prometheus non girano come root: il servizio `init-dirs` assegna i loro data dir agli utenti
+delle immagini (472 e 65534) a ogni `up`.
+
 ## Apply e rollback
 
 `wafctl apply`:
@@ -60,14 +66,20 @@ ruolo ([multi-node.md](multi-node.md)). In alternativa, a mano: copiare i file i
 | File | Contenuto |
 |---|---|
 | `logs/access.log` | access log nginx JSON, una riga per richiesta (UTC) |
-| `logs/audit.log` | audit log ModSecurity JSON (header e body della richiesta, match, `AWSWAF_SUMMARY`) |
+| `logs/audit.log` | audit log ModSecurity JSON (header e body della richiesta in chiaro, match, `AWSWAF_SUMMARY`); 0600, solo root (tranne con `lab.enabled`) |
 | `logs/error.log` | errori nginx e messaggi ModSecurity |
 | `raw/<YYYY-MM-DD>/events.jsonl` | eventi uniti da Vector (un evento per richiesta) |
 | `raw/<YYYY-MM-DD>/matches.jsonl` | una riga per regola matchata |
 
-`wafctl logs rotate [--max-size 512MiB] [--keep-hours 24] [--raw-days 7]`: rinomina i log oltre la
-soglia in `<nome>.<YYYYMMDDTHHMMSSZ>`, fa `nginx -s reopen`, cancella i ruotati più vecchi di
-`keep-hours` e le directory `raw/` più vecchie di `raw-days`.
+`wafctl logs rotate [--max-size 512MiB] [--keep-hours N] [--raw-days N] [--audit-max-age-hours 24]`:
+rinomina i log oltre la soglia in `<nome>.<YYYYMMDDTHHMMSSZ>`, fa `nginx -s reopen`, cancella i
+ruotati più vecchi di `keep-hours` e le directory `raw/` più vecchie di `raw-days` (default:
+`retention.log_hours` e `retention.raw_days` di `node.yaml`, 24 e 7). `audit.log`, che contiene i
+dati prima della redazione di Vector, viene ruotato anche quando l'ultima rotazione è più vecchia di
+`audit-max-age-hours` (0 = solo per dimensione).
+
+`wafctl apply` crea `audit.log` con permessi 0600 e porta a 0600 le copie ruotate: libmodsecurity 3
+ignora `SecAuditLogFileMode` e userebbe 0644. Vector gira come root e lo legge comunque.
 
 Nota sull'audit log: libmodsecurity tiene aperti i file per nome anche attraverso i reload, quindi
 un reload da solo continuerebbe a scrivere nel file rinominato. Quando ruota `audit.log`, `wafctl`
@@ -120,6 +132,12 @@ wafctl ch migrate                       # migrazioni dello schema (idempotente)
 wafctl ch retention                     # TTL attuali; --raw-days N / --agg-days M per cambiarli
 ```
 
+Una tantum, su un centrale installato prima di queste versioni (utente `waf_admin`,
+`clickhouse-client --multiquery < file`): `deploy/clickhouse/cleanup-system-logs.sql` elimina i log
+di sistema di ClickHouse ormai disattivati in `config.d/waf.xml` (centinaia di MB al giorno) e
+`deploy/clickhouse/redact-existing.sql` redige password e token salvati prima della redazione
+attuale e svuota il body delle richieste pulite.
+
 Il disco del centrale cresce con la retention degli eventi grezzi (default 30 giorni). Le tabelle
 aggregate (400 giorni) sono piccole. Dettagli in [observability.md](observability.md).
 
@@ -136,11 +154,13 @@ wafctl lists update --no-apply # installa senza apply
 
 Passi di `wafctl lists update`:
 
-1. Esegue `$WAF_HOME/scripts/fetch-ip-lists.sh` con `OUT=<dir temporanea>`.
+1. Scarica i feed open (Spamhaus DROP, ET, Feodo, DShield, CINS, Tor) in una dir temporanea e li
+   normalizza: scarta reti private o riservate e reti più larghe di /8 (IPv6 /16). Con
+   `--script PATH` usa invece uno script esterno, eseguito con `OUT=<dir temporanea>`.
 2. Controlla ogni riga di ogni lista, che deve essere un IP o un CIDR. Se una riga non è valida,
    si ferma con `file:riga` e non sostituisce nessuna lista.
-3. Applica la protezione contro i download falliti. Lo script scrive un file vuoto se il download
-   fallisce. Se la lista nuova ha meno del 50 % delle voci di quella attuale, viene tenuta quella
+3. Applica la protezione contro i download falliti: un feed che non si scarica (3 tentativi)
+   conta come vuoto. Se la lista nuova ha meno del 50 % delle voci di quella attuale, viene tenuta quella
    attuale (stato `kept`). Senza rete tutte le liste risultano `kept` e il comando esce con 0.
 4. Installa le liste cambiate con un file temporaneo e un rename.
 5. Fa `wafctl apply`: il reload rilegge `@ipMatchFromFile`.
@@ -151,6 +171,10 @@ Il comando stampa una tabella `LIST OLD NEW STATUS`. Lo stato è uno di `updated
 mai toccata. Se `custom-reputation.txt` o `HostingProviderIPList.txt` mancano (nodo nuovo), il
 comando li crea con solo un commento (stato `created`), perché le regole li referenziano e senza i
 file `nginx -t` fallisce. Dopo non li modifica più.
+
+`wafctl lists fetch --out DIR` scarica e normalizza le stesse liste in `DIR`, senza controlli e
+senza apply (lo usano `scripts/fetch-ip-lists.sh` e la build dell'immagine con `FETCH_LISTS=1`).
+Una lista con un feed non scaricato non viene scritta (resta il file che c'era) e il comando esce con 1.
 
 ### GeoIP
 

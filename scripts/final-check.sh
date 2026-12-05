@@ -5,7 +5,7 @@
 set -uo pipefail
 export LC_NUMERIC=C
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 source scripts/lab-env.sh
 export WAF_COMPOSE_EXTRA=deploy/compose/lab-min.yml:deploy/compose/lab.yml
 W="$ROOT/wafctl/bin/wafctl"

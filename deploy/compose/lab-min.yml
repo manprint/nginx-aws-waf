@@ -1,7 +1,7 @@
 # Minimal lab: echo backend on waf_lab (use with node.yml + node.bridge.yml).
 services:
   echo:
-    image: owasp/modsecurity-crs:4.30.0-nginx-alpine-202611190211
+    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202611300311
     entrypoint: ["nginx", "-g", "daemon off;", "-c", "/etc/echo/echo.conf"]
     user: root
     healthcheck: {disable: true}

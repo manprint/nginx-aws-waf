@@ -155,6 +155,7 @@ type Cond struct {
 	URIPath        *StrMatch `yaml:"uri_path,omitempty"`
 	Header         *StrMatch `yaml:"header,omitempty"`
 	QueryArg       *StrMatch `yaml:"query_arg,omitempty"`
+	Body           *StrMatch `yaml:"body,omitempty"`
 	Method         []string  `yaml:"method,omitempty"`
 	IPSet          []string  `yaml:"ip_set,omitempty"`
 	Geo            []string  `yaml:"geo,omitempty"`
@@ -175,6 +176,7 @@ func (c Cond) Kinds() []string {
 	add(c.URIPath != nil, "uri_path")
 	add(c.Header != nil, "header")
 	add(c.QueryArg != nil, "query_arg")
+	add(c.Body != nil, "body")
 	add(c.Method != nil, "method")
 	add(c.IPSet != nil, "ip_set")
 	add(c.Geo != nil, "geo")
@@ -190,6 +192,18 @@ type StrMatch struct {
 	Contains   string   `yaml:"contains,omitempty"`
 	Regex      string   `yaml:"regex,omitempty"`
 	Transform  []string `yaml:"transform,omitempty"`
+}
+
+// PathTransforms returns the transforms of a uri_path condition: the path is always decoded and
+// normalized first (rule 1900005 / AWS URL_DECODE_UNI + NORMALIZE_PATH), then the configured ones.
+func PathTransforms(ts []string) []string {
+	out := []string{"urlDecodeUni", "normalizePath"}
+	for _, t := range ts {
+		if t != "urlDecodeUni" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Size compares the size of a request component.

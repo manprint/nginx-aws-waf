@@ -21,7 +21,9 @@ server {
 {{- if .TLS}}
   http2 on;
   ssl_certificate /etc/waf/certs/{{.ID}}/{{.Cert}}; ssl_certificate_key /etc/waf/certs/{{.ID}}/{{.Key}};
-  ssl_protocols TLSv1.2 TLSv1.3; ssl_session_cache shared:SSL:20m; ssl_session_timeout 1h;
+  {{- /* TLS 1.2 ciphers of the ALB default policy ELBSecurityPolicy-TLS13-1-2-2021-06 (ECDHE only) */}}
+  ssl_protocols TLSv1.2 TLSv1.3; ssl_session_cache shared:SSL:20m; ssl_session_timeout 1h; ssl_session_tickets off;
+  ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-SHA256:ECDHE-RSA-AES128-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-SHA384:ECDHE-RSA-AES256-SHA384;
 {{- end}}
   server_name {{.Names}};
   set $waf_site {{.ID}}; set $waf_app {{.App}};

@@ -3,7 +3,7 @@
 # come riferimento per scegliere/adattare le regole da riusare nella simulazione.
 set -euo pipefail
 
-CRS_VERSION="${CRS_VERSION:-4.30.0}"
+CRS_VERSION="${CRS_VERSION:-4.31.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/vendor/coreruleset"
 

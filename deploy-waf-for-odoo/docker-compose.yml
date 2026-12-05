@@ -20,12 +20,15 @@ x-ch-passwords: &ch-passwords
   WAF_CH_INGEST_PASSWORD: ${WAF_CH_INGEST_PASSWORD:-waf_ingest}
   WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD:-waf_ro}
 
+x-logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}   # log dei container a rotazione
+
 services:
 
   # ============================================================ permessi dei bind mount
   # Crea le cartelle in ./data con il proprietario giusto per ogni servizio, poi esce.
   init-dirs:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:latest}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:d8c81459}
+    logging: *logging
     entrypoint: ["sh", "-c"]
     command:
       - |
@@ -40,7 +43,9 @@ services:
   # ============================================================ WAF
   # Unico servizio esposto. Ispeziona ogni richiesta (regole AWS, profilo odoo-14) e la passa a nginx.
   waf:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:latest}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:d8c81459}
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     build:
       context: ..
       dockerfile: deploy-waf/Dockerfile
@@ -78,7 +83,9 @@ services:
   # Legge i log del WAF: metriche Prometheus (:9598/metrics), eventi in ClickHouse e in JSONL (data/raw).
   # Paese/ASN negli eventi solo se data/geoip contiene i database (vedi servizi geoip-*).
   metrics:
-    image: timberio/vector:0.62.0-alpine
+    image: timberio/vector:0.63.0-alpine
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
     entrypoint: ["sh", "-c"]
     command:
@@ -99,6 +106,7 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
     environment:
+      WAF_AUDIT_REQUEST_BODY: ${WAF_AUDIT_REQUEST_BODY:-matched}   # matched | all (body anche delle richieste pulite)
       PROCFS_ROOT: /host/proc
       SYSFS_ROOT: /host/sys
       WAF_CH_INGEST_PASSWORD: ${WAF_CH_INGEST_PASSWORD:-waf_ingest}
@@ -110,7 +118,8 @@ services:
   # ============================================================ NGINX
   # Il "tuo" nginx: config classica per Odoo + Grafana. Nessuna porta esposta.
   nginx:
-    image: nginx:alpine
+    image: nginx:1.31-alpine
+    logging: *logging
     restart: unless-stopped
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro
@@ -118,7 +127,8 @@ services:
 
   # ============================================================ ODOO 14
   db:
-    image: postgres:13
+    image: postgres:13.23
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_USER: odoo
@@ -135,7 +145,8 @@ services:
 
   # Crea il database "odoo" al primo avvio (moduli + dati demo), poi esce. Agli avvii successivi non fa nulla.
   odoo-init:
-    image: odoo:14
+    image: odoo:14.0
+    logging: *logging
     entrypoint: ["/bin/bash", "/odoo-init.sh"]
     environment:
       ODOO_DB: odoo
@@ -149,7 +160,8 @@ services:
     restart: "no"
 
   odoo:
-    image: odoo:14
+    image: odoo:14.0
+    logging: *logging
     restart: unless-stopped
     command: ["odoo", "-d", "odoo", "--db-filter=^odoo$$", "--no-database-list", "--proxy-mode",
               "--workers=2", "--longpolling-port=8072", "--max-cron-threads=1",
@@ -169,7 +181,8 @@ services:
   #   docker compose run --rm geoip-dbip       # DB-IP Lite, gratuito, senza account (CC BY 4.0)
   #   docker compose run --rm geoip-maxmind    # MaxMind GeoLite2, serve account gratuito (GEOIPUPDATE_* nel .env)
   geoip-dbip:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:latest}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:d8c81459}
+    logging: *logging
     profiles: [geoip]
     entrypoint: ["sh", "/dbip.sh"]
     volumes:
@@ -179,6 +192,7 @@ services:
 
   geoip-maxmind:
     image: maxmindinc/geoipupdate:v8.0.0
+    logging: *logging
     profiles: [geoip]
     environment:
       GEOIPUPDATE_ACCOUNT_ID: ${GEOIPUPDATE_ACCOUNT_ID:-}
@@ -193,6 +207,8 @@ services:
   # Schema, utenti e funzioni creati al primo avvio da clickhouse/initdb/. Porte 8123 (HTTP) e 9000 (nativo).
   clickhouse:
     image: clickhouse/clickhouse-server:26.8-alpine
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
     environment:
       <<: *ch-passwords
@@ -220,6 +236,8 @@ services:
   # ============================================================ MONITORAGGIO
   prometheus:
     image: prom/prometheus:v3.16.0
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus",
               "--storage.tsdb.retention.time=15d"]
@@ -230,23 +248,29 @@ services:
       init-dirs: {condition: service_completed_successfully}
 
   grafana:
-    image: grafana/grafana:13.2.7
+    image: grafana/grafana:13.3.2
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
+    entrypoint: ["sh", "/etc/waf-grafana/start.sh"]   # provisioning + contact point Telegram opzionale
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin
       GF_AUTH_ANONYMOUS_ENABLED: "true"         # in locale si vede la dashboard anche senza login
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/waf-requests.json
-      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.24.0   # datasource ClickHouse (scaricato al primo avvio)
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.25.0   # datasource ClickHouse (scaricato al primo avvio)
       WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD:-waf_ro}                    # usata in provisioning/datasources
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}   # alert su Telegram (vuote = nessuna notifica)
+      ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
     ports:
       - "${GRAFANA_PORT:-3000}:3000"            # accesso diretto: http://localhost:3000 (senza WAF)
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/start:/etc/waf-grafana:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./data/grafana:/var/lib/grafana
     depends_on:

@@ -1,9 +1,12 @@
 # Central storage (project "waf"): ClickHouse + central Vector. Role central, or all-in-one with node.yml.
 # Secrets: compose is invoked with --env-file $WAF_CONFIG_DIR/secrets.env (wafctl secrets init).
 name: waf
+x-logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}   # log dei container a rotazione
 services:
   clickhouse:
     image: clickhouse/clickhouse-server:26.8-alpine
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
     environment:
       CLICKHOUSE_USER: waf_admin
@@ -26,7 +29,9 @@ services:
     ports: ["127.0.0.1:8123:8123"]
     networks: [central]
   vector-central:
-    image: timberio/vector:0.62.0-alpine
+    image: timberio/vector:0.63.0-alpine
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
     command: ["--config", "/etc/vector/vector.yaml"]
     environment:
@@ -44,22 +49,35 @@ services:
       clickhouse: {condition: service_healthy}
     networks: [central]
   ingress:   # mTLS entry for remote nodes (R10): nginx stream → vector-central:6000
-    image: owasp/modsecurity-crs:4.30.0-nginx-alpine-202611190211
+    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202611300311
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     entrypoint: ["nginx", "-g", "daemon off;", "-c", "/etc/waf/ingress/nginx.conf"]
     user: root    # the master reads the 0600 key; workers drop to nginx
     restart: unless-stopped
     healthcheck: {disable: true}
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp:size=16m"]
     volumes:
       - ${WAF_CENTRAL_DIR}/ingress/nginx.conf:/etc/waf/ingress/nginx.conf:ro
       - ${WAF_CENTRAL_DIR}/ingress/certs:/etc/waf/pki:ro   # ingress.pem/.key, ca.pem, crl.pem only (never the CA key)
     ports: ["${INGRESS_BIND:-0.0.0.0}:${INGRESS_PORT:-6000}:6000"]
     depends_on: [vector-central]
     networks: [central]
+  init-dirs:   # data dir di grafana (uid 472) e prometheus (nobody): niente container come root
+    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202611300311
+    user: root
+    entrypoint: ["sh", "-c", "mkdir -p /g /p && chown -R 472:0 /g && chown -R 65534:65534 /p"]
+    restart: "no"
+    network_mode: none
+    logging: *logging
+    volumes:
+      - ${WAF_CENTRAL_DIR}/grafana/data:/g
+      - ${WAF_CENTRAL_DIR}/prometheus/data:/p
   prometheus:
     image: prom/prometheus:v3.16.0
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
-    user: "0:0"   # data dir is created by wafctl (not owned by the image's nobody user)
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -67,11 +85,14 @@ services:
     volumes:
       - ${WAF_CENTRAL_DIR}/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ${WAF_CENTRAL_DIR}/prometheus/data:/prometheus
+    depends_on:
+      init-dirs: {condition: service_completed_successfully}
     networks: [central]
   grafana:
-    image: grafana/grafana:13.2.7
+    image: grafana/grafana:13.3.2
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
-    user: "0:0"   # bind-mounted data dir created by wafctl/docker (not owned by uid 472)
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?run wafctl secrets init}
@@ -79,7 +100,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_AUTH_DISABLE_LOGIN_FORM: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.24.0
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.25.0
       GF_SERVER_ROOT_URL: ${GF_ROOT_URL:-http://localhost:3000/}
       WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD:?}
     volumes:
@@ -95,9 +116,11 @@ services:
       start_period: 30s
     depends_on:
       clickhouse: {condition: service_healthy}
+      init-dirs: {condition: service_completed_successfully}
     networks: [central]
   apprise:
     image: caronc/apprise:2.2.0
+    logging: *logging
     restart: unless-stopped
     environment:
       APPRISE_STATEFUL_MODE: simple
@@ -105,7 +128,9 @@ services:
       - ${WAF_CENTRAL_DIR}/apprise:/config
     networks: [central]
   alert-sink:   # lab/test only: apprise json:// target that logs each notification
-    image: python:3.13-alpine
+    image: python:3.14.9-alpine3.24
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     profiles: [test]
     restart: unless-stopped
     command: ["python", "-u", "/alert_sink.py"]

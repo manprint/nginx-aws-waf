@@ -13,5 +13,6 @@ WAF in stile AWS WAF (nginx + ModSecurity, regole one-click AWS). Documentazione
 Regole:
 - Le immagini sono fissate a un tag (`aio:<sha8>`, `nginx:1.31-alpine`); `latest` non va usato nei deploy.
 - Nei deploy si usano solo bind mount, niente volumi docker.
-- `deploy-waf-synclinic` è la copia sorgente: dopo una modifica va copiata nel DinD (tar via `docker exec -i -u alpine`).
+- `deploy-waf-synclinic` è la copia sorgente: dopo una modifica va copiata nel DinD (tar via `docker exec -i -u alpine`). I file duplicati nelle altre `deploy*` e i tag delle immagini di infrastruttura devono coincidere: `make check-copies`.
 - Sono vietati il push senza autorizzazione e le modifiche agli ambienti di produzione.
+- Controlli prima di un commit: `make test-unit lint test-vector check-copies` (gli stessi della CI `.github/workflows/checks.yml`). Golden file: `cd wafctl && go test ./internal/render/ ./internal/awsexport/ -update`.

@@ -29,10 +29,10 @@ rende il sito non riproducibile su AWS; `—` = non influisce (infrastruttura de
 | `listen.ipv6` | bool | `true` | — | aggiunge `listen [::]:<porta>` |
 | `workers` | int | 0 = `auto` | — | `worker_processes` di nginx |
 | `geoip.enabled` | bool | `false` | — | richiede le mmdb GeoLite2 in `$WAF_DATA_DIR/geoip` |
-| `audit.scope` | `all` \| `relevant` | `all` | `relevant` = nginx-only | `relevant`: solo transazioni con match finiscono nell'audit log |
+| `audit.scope` | `all` \| `relevant` | `all` | `relevant` = nginx-only | `relevant`: solo transazioni con match finiscono nell'audit log. Con `all` Vector salva comunque il body solo delle richieste con match o bloccate ([observability.md](observability.md), `WAF_AUDIT_REQUEST_BODY`) |
 | `default_site` | site_id | "" | — | vuoto: Host sconosciuto → 444 (connessione chiusa) |
 | `central.address` / `ingest_port` / `pki_port` | string/int | "", 6000, 6001 | — | fase 4–5 (inoltro mTLS) |
-| `retention.raw_days` / `log_hours` | int | 7 / 24 | — | usati da `wafctl logs rotate` |
+| `retention.raw_days` / `log_hours` | int | 7 / 24 | — | default di `wafctl logs rotate --raw-days` / `--keep-hours` |
 | `lab.enabled` | bool | `false` | — | abilita `trusted_proxies: 0.0.0.0/0` (solo lab) |
 
 Esempio (lab): `lab/config/node.yaml`.
@@ -50,8 +50,8 @@ Esempio (lab): `lab/config/node.yaml`.
 | `upstream.realtime.path` / `.servers` | string / lista | — | — | Odoo: `/longpolling` (12, 14) o `/websocket` (16, 18), porta 8072 |
 | `upstream.tls` | bool | `false` | — | HTTPS verso il backend |
 | `upstream.max_body_size` | dimensione nginx | `10m` | — | `client_max_body_size` (diverso dal limite di ispezione) |
-| `upstream.read_timeout_sec` | int | 60 | — | |
-| `tls.mode` | `off` \| `on` \| `redirect` | `off` | — | `redirect`: HTTP → 301 HTTPS |
+| `upstream.read_timeout_sec` | int | 60 | — | il massimo tra i siti + 30 s diventa `worker_shutdown_timeout`: dopo un reload i worker vecchi chiudono entro quel tempo websocket e long polling ancora aperti |
+| `tls.mode` | `off` \| `on` \| `redirect` | `off` | — | `redirect`: HTTP → 301 HTTPS. TLS 1.2 e 1.3, cifrari ECDHE della policy ALB `ELBSecurityPolicy-TLS13-1-2-2021-06`, niente session ticket |
 | `tls.cert` / `tls.key` | file | `fullchain.pem` / `privkey.pem` | — | in `$WAF_DATA_DIR/certs/<site_id>/`, mai in git |
 
 ## Impostazioni WAF (profili e siti)
@@ -63,7 +63,7 @@ padre. `rule_groups` e `custom_rules` si fondono per nome (stesso nome = sostitu
 |---|---|---|---|---|
 | `mode` | `enforce` \| `count` | `enforce` | aws | `count`: nessun blocco, tutto loggato (shadow). Un bypass attivo forza `count` |
 | `default_action` | `allow` \| `block` | `allow` | aws | azione della web ACL se nessuna regola termina |
-| `body_limit` | int byte | 8192 | 8192/16384/32768/49152/65536 = aws; altri fino a 1 MiB = nginx-only | limite di ispezione del body (D8) |
+| `body_limit` | int byte | 8192 | 8192/16384/32768/49152/65536 = aws; altri fino a 1 MiB = nginx-only | limite di ispezione del body (D8). Come in AWS il resto del body non viene ispezionato: con `SizeRestrictions_BODY` in count (profili odoo, api, aspnet, wordpress) un attacco oltre il limite passa. Alzare `body_limit` (per sito o profilo) se servono body più grandi |
 | `client_ip.source` | `remote_addr` \| `xff` | `remote_addr` | `xff` = nginx-only | `xff` usa `X-Forwarded-For` (realip) |
 | `client_ip.trusted_proxies` | lista CIDR | [] | — | obbligatoria con `xff` |
 | `fail.pcre_limit` | `closed` \| `block` \| `open` | `closed` | `block` = nginx-only | `closed` = 500 (come AWS se il WAF fallisce), `block` = 403, `open` = prosegue |
@@ -72,9 +72,9 @@ padre. `rule_groups` e `custom_rules` si fondono per nome (stesso nome = sostitu
 | `rule_groups[]` | lista | i 3 gruppi one-click abilitati | aws | vedi sotto |
 | `custom_rules[]` | lista | [] | aws | vedi sotto |
 | `disable_custom_rules` | lista di nomi | [] | aws | disattiva regole ereditate da un profilo |
-| `rate_limit` | oggetto | nessuno | aws | `limit` ≥ 10, `window_sec` ∈ {60,120,300,600}, `action` `block`\|`count` |
+| `rate_limit` | oggetto | nessuno | aws | `limit` ≥ 10, `window_sec` ∈ {60,120,300,600}, `action` `block`\|`count`. nginx `limit_req` (rate = limit/finestra, burst = limit): a regime passa `limit` per finestra, ma un client fermo da una finestra può mandarne fino a ~2×`limit` nella prima |
 | `geo_block` | oggetto | nessuno | aws | `countries` ISO-3166, `action` `block`\|`count`; richiede `geoip.enabled` |
-| `path_overrides[]` | lista | [] | nginx-only | `{path_prefix, rules: {<Regola>: block\|count\|allow}}` |
+| `path_overrides[]` | lista | [] | nginx-only | `{path_prefix, rules: {<Regola>: block\|count\|allow}}`; il prefisso si confronta col path decodificato e normalizzato |
 
 ### rule_groups[]
 
@@ -96,11 +96,16 @@ padre. `rule_groups` e `custom_rules` si fondono per nome (stesso nome = sostitu
 | `match.all[]` | lista di condizioni (AND, max 6) | ogni condizione ha esattamente un tipo, più `negate: true` opzionale |
 
 Tipi di condizione: `label` (label completa, es. `awswaf:managed:aws:core-rule-set:SizeRestrictions_Body`),
-`label_namespace`, `uri_path` / `header` (con `name`) / `query_arg` (con `name`) con uno fra
+`label_namespace`, `uri_path` / `header` (con `name`) / `query_arg` (con `name`) / `body` con uno fra
 `exact`, `starts_with`, `contains`, `regex` e `transform` ⊆ {`urlDecodeUni`, `lowercase`},
 `method` (lista), `ip_set` (lista CIDR), `geo` (lista paesi), `size`
 (`component` ∈ `body|query_string|uri_path|cookie|header:<Nome>`, `op` ∈ `gt|ge|lt|le|eq`, `value`).
-I valori non possono contenere virgolette o a capo.
+I valori di `exact`, `starts_with` e `contains` non possono contenere virgolette o a capo.
+
+`uri_path` si confronta sempre col path decodificato e normalizzato (`TX:path`: `urlDecodeUni` +
+`normalizePath`, che toglie `./`, `../` e `//`; in AWS `URL_DECODE_UNI` + `NORMALIZE_PATH`), così
+`/wp-admin/post.php/../../wp-login.php` vale come `/wp-login.php`. `body` è il body grezzo
+(i primi `body_limit` byte; in AWS `Body`), utile per restringere un'eccezione a una chiamata precisa.
 
 Esempio (da `lab/config/sites/tuned.yaml`):
 

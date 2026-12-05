@@ -122,7 +122,7 @@ scripts/tf-validate-export.sh build/aws/shop18.tf         # terraform init -back
 - `aws-validate-acl.sh` usa la validazione dei parametri della AWS CLI. La richiesta viene
   costruita e controllata localmente, poi inviata a un endpoint irraggiungibile. "Could not
   connect" significa input valido. Senza `aws` installato usa l'immagine `amazon/aws-cli:2.35.21`.
-- `tf-validate-export.sh` usa l'immagine `hashicorp/terraform:1.17.2`, la stessa di
+- `tf-validate-export.sh` usa l'immagine `hashicorp/terraform:1.17.3`, la stessa di
   `make tf-validate`. I provider sono in cache in `build/.tf-plugin-cache`.
 
 ## Applicare con Terraform (manuale)

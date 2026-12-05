@@ -1,0 +1,21 @@
+version: "2"
+linters:
+  settings:
+    errcheck:
+      # errori senza conseguenze: stampa su terminale, Close di file aperti in lettura (o già in errore),
+      # pulizia best-effort. Le scritture su file restano controllate (es. logs.Export).
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*text/tabwriter.Writer).Flush
+        - (*os.File).Close
+        - (io.Closer).Close
+        - (io.ReadCloser).Close
+        - os.Remove
+        - os.RemoveAll
+        - syscall.Flock
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [errcheck]

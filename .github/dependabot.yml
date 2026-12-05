@@ -1,0 +1,25 @@
+# Aggiornamenti settimanali. Go e Actions: una PR per ecosistema. Immagini: una PR per immagine che
+# aggiorna insieme tutte le cartelle dello stesso ecosistema (group-by). I tag ripetuti altrove
+# (Dockerfile vs compose, Makefile, script) vanno allineati a mano: make check-copies, anche in CI,
+# segnala i tag diversi.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /wafctl
+    schedule: {interval: weekly}
+    groups: {gomod: {patterns: ["*"]}}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups: {actions: {patterns: ["*"]}}
+  - package-ecosystem: docker
+    directories: [/deploy-waf, /waf, /lab/nikto]
+    schedule: {interval: weekly}
+    groups: {dockerfiles: {group-by: dependency-name}}
+  - package-ecosystem: docker-compose
+    directories: [/deploy/compose, /deploy-waf, /deploy-waf-for-odoo, /deploy-waf-synclinic]
+    schedule: {interval: weekly}
+    groups: {compose: {group-by: dependency-name}}
+    ignore:   # la major di Odoo e del suo postgres è una scelta (lab: Odoo 12-18), non un aggiornamento
+      - {dependency-name: odoo, update-types: ["version-update:semver-major"]}
+      - {dependency-name: postgres, update-types: ["version-update:semver-major"]}

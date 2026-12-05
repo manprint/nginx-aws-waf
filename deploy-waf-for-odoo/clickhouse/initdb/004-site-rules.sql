@@ -1,4 +1,4 @@
--- Configurazione attiva di ogni sito, pubblicata dal WAF a ogni reload (bin/waf-publish).
+-- Configurazione attiva di ogni sito, pubblicata dal WAF a ogni reload (wafctl publish).
 -- Equivalente della pagina "Rules" di una Web ACL AWS: gruppi con WCU, regole con azione di default
 -- ed effettiva, regole custom, impostazioni. Per la config attuale: l'ultima config_rev di ogni sito.
 -- Su un'installazione esistente:

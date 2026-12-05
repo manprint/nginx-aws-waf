@@ -31,10 +31,14 @@ const DefaultMaxBody = "10m"
 // DefaultReadTimeout is the proxy timeout when upstream.read_timeout_sec is unset.
 const DefaultReadTimeout = 60
 
+// shutdownMargin is added to the longest proxy read timeout to get worker_shutdown_timeout.
+const shutdownMargin = 30
+
 type nginxData struct {
 	Version, NodeID, Workers, R string
 	Bridge, DefaultServer       bool
 	RateZones, DefaultListens   []string
+	ShutdownTimeout             int
 }
 
 type siteData struct {
@@ -75,14 +79,19 @@ func (r *renderer) nginxFiles(files map[string][]byte) error {
 		d.Workers = strconv.Itoa(n.Workers)
 	}
 	anyTLS := false
+	maxRead := DefaultReadTimeout
 	for _, s := range r.sites {
 		if s.Eff.Site.TLS.Mode != "off" {
 			anyTLS = true
 		}
+		maxRead = max(maxRead, s.Eff.Site.Upstream.ReadTimeoutSec)
 		if rl := s.Eff.WAF.RateLimit; rl != nil {
 			d.RateZones = append(d.RateZones, RateZone(s.Eff.Site.SiteID, rl))
 		}
 	}
+	// after a reload the old workers close websocket/long-polling connections once the slowest
+	// normal request could have finished, instead of keeping the old config in memory for hours
+	d.ShutdownTimeout = maxRead + shutdownMargin
 	if n.DefaultSite == "" {
 		d.DefaultServer = true
 		d.DefaultListens = listens(n.Listen.HTTP, ipv6, false, true)

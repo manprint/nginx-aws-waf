@@ -153,7 +153,7 @@ func (r *renderer) siteFile(s site) (string, error) {
 			}
 			sv = append(sv, fmt.Sprintf("setvar:tx.act_%d=%s", rr.ID, effAction(po.Rules[n], findGroup(w, rr.Group.Name))))
 		}
-		l.F(`SecRule TX:raw_path "@beginsWith %s" "id:%d,phase:2,pass,nolog,%s"`, q(po.PathPrefix), 1700000+s.Idx*100+j, strings.Join(sv, ","))
+		l.F(`SecRule TX:path "@beginsWith %s" "id:%d,phase:2,pass,nolog,%s"`, q(po.PathPrefix), 1700000+s.Idx*100+j, strings.Join(sv, ","))
 	}
 	return l.String(), nil
 }

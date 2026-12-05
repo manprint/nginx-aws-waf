@@ -38,6 +38,8 @@ providers:
     allowUiUpdates: false
     options: {path: /var/lib/grafana-dashboards}
 `),
+		// without a plugins/ dir Grafana logs an error at every start
+		"grafana/provisioning/plugins/waf.yaml": []byte("# Rendered by wafctl central render — do not edit.\napiVersion: 1\napps: []\n"),
 	}
 }
 

@@ -68,6 +68,17 @@ func TestL0_Rotate(t *testing.T) {
 	if _, err := Rotate(logs, raw, f2, Options{MaxSize: 1 << 20, KeepHours: 24, RawDays: 7, Now: now}); err != nil || len(f2.calls) != 0 {
 		t.Errorf("unexpected calls %v %v", f2.calls, err)
 	}
+	// small audit.log, last audit rotation 25 h ago → rotated by age; 1 h ago → kept
+	write(t, filepath.Join(logs, "audit.log"), 5)
+	for _, c := range []struct {
+		since time.Time
+		want  int
+	}{{now.Add(-time.Hour), 1}, {now.Add(-25 * time.Hour), 2}} {
+		if _, err := Rotate(logs, raw, &fakeExec{}, Options{MaxSize: 1 << 20, KeepHours: 24, RawDays: 7, Now: now.Add(2 * time.Second),
+			AuditMaxAge: 24 * time.Hour, AuditSince: c.since, ReopenAudit: func() error { reopened++; return nil }}); err != nil || reopened != c.want {
+			t.Errorf("since %v: reopened %d %v", c.since, reopened, err)
+		}
+	}
 	if n, err := ParseSize("512MiB"); err != nil || n != 512<<20 {
 		t.Errorf("ParseSize %d %v", n, err)
 	}

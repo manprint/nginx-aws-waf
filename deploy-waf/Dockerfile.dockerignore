@@ -4,7 +4,6 @@
 wafctl/bin/
 !waf/
 !profiles/
-!scripts/fetch-ip-lists.sh
 !data/ip-reputation/
 !deploy/vector/node.yaml
 !deploy-waf/bin/

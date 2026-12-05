@@ -1,0 +1,16 @@
+# Contact point Telegram degli alert: start.sh lo aggiunge al provisioning se in .env ci sono
+# ALERT_TELEGRAM_BOT_TOKEN e ALERT_TELEGRAM_CHAT_ID (Grafana li legge dall'ambiente).
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: telegram
+    receivers:
+      - uid: waf-telegram
+        type: telegram
+        settings:
+          bottoken: $ALERT_TELEGRAM_BOT_TOKEN
+          chatid: $ALERT_TELEGRAM_CHAT_ID
+policies:
+  - orgId: 1
+    receiver: telegram
+    group_by: [grafana_folder, alertname]

@@ -1,7 +1,13 @@
 package logs
 
 import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
 	"flag"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -77,5 +83,50 @@ func TestQ2_FromNeedsZone(t *testing.T) {
 	}
 	if d, err := ParseDuration("7d"); err != nil || d != 168*time.Hour {
 		t.Errorf("7d: %v %v", d, err)
+	}
+}
+
+type rowsQuerier []string
+
+func (r rowsQuerier) Query(_ context.Context, _ string, _ map[string]string, out func(json.RawMessage) error) error {
+	for _, s := range r {
+		if err := out(json.RawMessage(s)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestExportReportsFlushAndCloseErrors(t *testing.T) {
+	q := rowsQuerier{`{"request_id":"a"}`, `{"request_id":"b"}`}
+	f := Filter{From: time.Unix(0, 0), To: time.Unix(60, 0)}
+	for _, gz := range []bool{false, true} {
+		if _, err := Export(context.Background(), q, f, "jsonl", false, gz, failWriter{}); err == nil || !strings.Contains(err.Error(), "disk full") {
+			t.Fatalf("gzip=%v: err = %v, want disk full", gz, err)
+		}
+		var buf bytes.Buffer
+		n, err := Export(context.Background(), q, f, "jsonl", false, gz, &buf)
+		if err != nil || n != 2 {
+			t.Fatalf("gzip=%v: n=%d err=%v", gz, n, err)
+		}
+		out := buf.String()
+		if gz {
+			zr, err := gzip.NewReader(&buf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := io.ReadAll(zr)
+			if err != nil {
+				t.Fatalf("gzip stream incomplete: %v", err)
+			}
+			out = string(b)
+		}
+		if out != "{\"request_id\":\"a\"}\n{\"request_id\":\"b\"}\n" {
+			t.Fatalf("gzip=%v: out = %q", gz, out)
+		}
 	}
 }

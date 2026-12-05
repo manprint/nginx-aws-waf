@@ -11,7 +11,6 @@ burst() { # burst <site> <xff> <tag> → status codes, one per line
   for i in $(seq 1 40); do
     curl -s -o /dev/null -w '%{http_code}\n' -H "Host: $1.lab.test" -H "X-Forwarded-For: $2" "http://127.0.0.1:8080/rl/$3/$i"
   done; }
-since=$(date -u +%Y-%m-%dT%H:%M:%S)
 tag="rl$(date +%s)"
 # a distinct client per run: limit_req state survives between runs (60 s window)
 o=$(( $(date +%s) % 200 + 20 ))

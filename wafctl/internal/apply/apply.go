@@ -57,6 +57,9 @@ func Prepare(configDir string, now time.Time) (*Prepared, error) {
 		return nil, err
 	}
 	p.Bypass = st.Active(now)
+	if err := EnsureAuditLog(env.DataDir(), cfg.Node.Lab.Enabled); err != nil {
+		p.Warnings = append(p.Warnings, fmt.Sprintf("audit log permissions: %v", err))
+	}
 	lists := filepath.Join(env.DataDir(), "lists")
 	created, err := render.EnsureLists(cat, lists)
 	if err != nil {
@@ -67,6 +70,35 @@ func Prepare(configDir string, now time.Time) (*Prepared, error) {
 	}
 	p.Out, err = render.Render(cfg, cat, p.Bypass, render.Options{Now: now, Version: version.Version, AuditSlot: ReadAuditSlot(env.DataDir())})
 	return p, err
+}
+
+// EnsureAuditLog creates audit.log as 0600 before nginx -t opens it and tightens existing and
+// rotated copies: they hold bodies and headers before redaction, and libmodsecurity 3 creates the
+// Serial log with the process umask (0644), ignoring SecAuditLogFileMode. No-op in lab (the e2e
+// tests read the log as a normal user) or without a logs dir.
+func EnsureAuditLog(dataDir string, lab bool) error {
+	dir := filepath.Join(dataDir, "logs")
+	if lab {
+		return nil
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return nil
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "audit.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "audit.log*"))
+	var errs []error
+	for _, p := range files {
+		if fi, err := os.Stat(p); err == nil && fi.Mode().Perm() != 0o600 {
+			errs = append(errs, os.Chmod(p, 0o600))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // AuditSlotPath is the file holding the audit log slot (see render.AuditLogPath).

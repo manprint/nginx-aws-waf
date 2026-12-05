@@ -6,13 +6,17 @@
 #
 # Tutte le opzioni sono in .env (vedi .env.example). Guida completa: README.md
 
+x-logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}   # log dei container a rotazione
+
 services:
 
   # ---------------------------------------------------------------- WAF
   # Unico servizio esposto su 80/443. Ispeziona ogni richiesta e passa quelle pulite a nginx.
   # Il nome "waf" non va cambiato (lo usa la raccolta metriche).
   waf:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:latest}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:d8c81459}
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     build:
       context: ..
       dockerfile: deploy-waf/Dockerfile
@@ -47,7 +51,9 @@ services:
   # ---------------------------------------------------------------- METRICHE
   # Legge i log del WAF e pubblica le metriche Prometheus su :9598/metrics.
   metrics:
-    image: timberio/vector:0.62.0-alpine
+    image: timberio/vector:0.63.0-alpine
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: unless-stopped
     depends_on:
       waf: {condition: service_healthy}
@@ -69,6 +75,7 @@ services:
       - /proc:/host/proc:ro             # metriche dell'host, non del container
       - /sys:/host/sys:ro
     environment:
+      WAF_AUDIT_REQUEST_BODY: ${WAF_AUDIT_REQUEST_BODY:-matched}   # matched | all (body anche delle richieste pulite)
       PROCFS_ROOT: /host/proc
       SYSFS_ROOT: /host/sys
 
@@ -76,7 +83,8 @@ services:
   # Sostituisci con il tuo servizio nginx. Unica regola: NESSUNA sezione "ports",
   # le porte 80/443 dell'host ora sono del WAF.
   nginx:
-    image: nginx:alpine
+    image: nginx:1.31-alpine
+    logging: *logging
     restart: unless-stopped
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro

@@ -1,0 +1,47 @@
+# Controlli su push e pull request (stessi comandi dei target make test-unit, lint, test-vector, check-copies):
+#   go         vet, test, golangci-lint, govulncheck di wafctl
+#   scripts    shellcheck degli script, redazione di vector/node.yaml, copie dei file di deploy allineate
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wafctl
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: wafctl/go.mod
+          cache-dependency-path: wafctl/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: wafctl
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: git ls-files -z | xargs -0 grep -lZ '^#!.*\(ba\)\?sh' | xargs -0 shellcheck -S warning
+      - run: make check-copies
+      - run: make test-vector

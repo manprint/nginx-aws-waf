@@ -22,6 +22,16 @@ path_overrides:
   - {path_prefix: /web/webclient/translations/, rules: {SizeRestrictions_QUERYSTRING: count}}
   # quick menu (sh_backmate_theme_adv): nel body JSON-RPC c'è l'URL della pagina corrente
   - {path_prefix: /web/dataset/call_kw/sh.wqm.quick.menu/is_quick_menu_avail_url, rules: {GenericRFI_BODY: count}}
+custom_rules:
+  # Odoo ignora il percorso di call_kw (modello e metodo stanno nel body): su quel percorso il match
+  # GenericRFI_BODY torna valido se il body non è esattamente la chiamata del quick menu.
+  # In count finché il traffico reale non conferma la forma del body, poi action: block.
+  # La condizione body richiede un'immagine aio con wafctl che la supporta (non 3a40bdf6 né d8c81459: "field body not found").
+  - name: QuickMenuRfiOtherCalls
+    slot: after:AWSManagedRulesCommonRuleSet
+    action: count
+    match: {all: [{label: "awswaf:managed:aws:core-rule-set:GenericRFI_Body"},
+                  {body: {regex: '^\{"jsonrpc":"2\.0","method":"call","params":\{"args":\["[^"\\]*","[^"\\]*"\],"model":"sh\.wqm\.quick\.menu","method":"is_quick_menu_avail_url","kwargs":\{\}\}(?:,"id":\d+)?\}$'}, negate: true}]}
 
 # ---- Tuning (quando si saprà dove blocca) -------------------------------------------------
 # Regola AWS in count su tutto il sito:

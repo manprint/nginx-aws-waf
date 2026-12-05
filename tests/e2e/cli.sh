@@ -60,7 +60,8 @@ sz=$(stat -c %s "$r" 2>/dev/null || echo 0)
 check "H-report-size ($sz > 10240)" test "$sz" -gt 10240
 check "H-report-no-external-refs" bash -c "! grep -Eiq '(src|href)=\"?(https?:)?//' '$r'"
 check "H-report-NoUserAgent" grep -q NoUserAgent_HEADER "$r"
-check "M-migrate-idempotent" bash -c "'$W' ch migrate | grep -q 'up to date'"
+# the first run may adopt/apply migrations (fresh lab: initdb created the schema), the second must be a no-op
+check "M-migrate-idempotent" bash -c "'$W' ch migrate >/dev/null && '$W' ch migrate | grep -q 'up to date'"
 "$W" ch retention --raw-days 20 >/dev/null
 check "M-retention-20" bash -c "'$W' ch retention | grep -Eq '^events +20 DAY'"
 "$W" ch retention --raw-days 30 >/dev/null

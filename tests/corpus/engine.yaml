@@ -73,6 +73,21 @@ cases:
   expect:
     status: 403
     terminating_rule: RestrictedExtensions_URIPATH
+- id: path-override-dotdot   # ../ never reaches the /files/ exception (GenericLFI blocks it first)
+  site: tuned
+  request:
+    path: /files/%2e%2e/a.log
+  expect:
+    status: 403
+    terminating_rule: GenericLFI_URIPATH
+    matches: [RestrictedExtensions_URIPATH]
+- id: path-override-normalized   # the prefix is matched on the normalized path (/./files/ → /files/)
+  site: tuned
+  request:
+    path: /./files/a.log
+  expect:
+    status: 200
+    terminating_rule: Default_Action
 - id: body-limit-16k
   site: tuned
   request:

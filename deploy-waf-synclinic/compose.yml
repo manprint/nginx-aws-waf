@@ -17,11 +17,14 @@ x-ch-passwords: &ch-passwords
   WAF_CH_INGEST_PASSWORD: ${WAF_CH_INGEST_PASSWORD:?manca in .env}
   WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD:?manca in .env}
 
+x-logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}   # log dei container a rotazione
+
 services:
 
   # ============================================================ permessi dei bind mount
   init-dirs:
     image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    logging: *logging
     entrypoint: ["sh", "-c"]
     command:
       - |
@@ -35,6 +38,8 @@ services:
   # ============================================================ WAF
   waf:
     image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: always
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:8080"
@@ -72,6 +77,7 @@ services:
   # ============================================================ NGINX (config estensibile in nginx/)
   nginx:
     image: ${NGINX_IMAGE:-nginx:1.31-alpine}
+    logging: *logging
     restart: always
     environment:
       TZ: Europe/Rome
@@ -85,7 +91,9 @@ services:
   # Legge i log del WAF: metriche Prometheus (:9598), eventi in ClickHouse e in JSONL (data/raw).
   # Paese/ASN negli eventi solo se data/geoip contiene i database (docker compose run --rm geoip-dbip).
   metrics:
-    image: timberio/vector:0.62.0-alpine
+    image: timberio/vector:0.63.0-alpine
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: always
     entrypoint: ["sh", "-c"]
     command:
@@ -109,6 +117,7 @@ services:
       - /sys:/host/sys:ro
     environment:
       TZ: Europe/Rome
+      WAF_AUDIT_REQUEST_BODY: ${WAF_AUDIT_REQUEST_BODY:-matched}   # matched | all (body anche delle richieste pulite)
       PROCFS_ROOT: /host/proc
       SYSFS_ROOT: /host/sys
       WAF_CH_INGEST_PASSWORD: ${WAF_CH_INGEST_PASSWORD}
@@ -121,6 +130,8 @@ services:
   # waf.events (una riga per richiesta), waf.matches (una per regola matchata). Schema in clickhouse/initdb/.
   clickhouse:
     image: clickhouse/clickhouse-server:26.8-alpine
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: always
     mem_limit: 2g                         # non togliere RAM a Odoo
     environment:
@@ -147,6 +158,8 @@ services:
   # ============================================================ MONITORAGGIO
   prometheus:
     image: prom/prometheus:v3.16.0
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: always
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus",
               "--storage.tsdb.retention.time=15d"]
@@ -158,8 +171,11 @@ services:
 
   # Raggiungibile solo passando da WAF + nginx: http://<host>/grafana/
   grafana:
-    image: grafana/grafana:13.2.7
+    image: grafana/grafana:13.3.2
+    security_opt: [no-new-privileges:true]
+    logging: *logging
     restart: always
+    entrypoint: ["sh", "/etc/waf-grafana/start.sh"]   # provisioning + contact point Telegram opzionale
     environment:
       TZ: Europe/Rome
       GF_SERVER_DOMAIN: ${PUBLIC_HOST:-10.10.16.205}
@@ -171,13 +187,16 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_LIVE_MAX_CONNECTIONS: "0"          # niente websocket Grafana Live (il WAF non fa upgrade su /)
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/waf-requests.json
-      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.24.0   # scaricato al primo avvio
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.25.0   # scaricato al primo avvio
       WAF_CH_RO_PASSWORD: ${WAF_CH_RO_PASSWORD}                            # usata in provisioning/datasources
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}   # alert su Telegram (vuote = nessuna notifica)
+      ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/start:/etc/waf-grafana:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./data/grafana:/var/lib/grafana
     depends_on:
@@ -189,6 +208,7 @@ services:
   #   docker compose run --rm geoip-dbip && docker compose restart metrics
   geoip-dbip:
     image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    logging: *logging
     profiles: [geoip]
     entrypoint: ["sh", "/dbip.sh"]
     volumes:

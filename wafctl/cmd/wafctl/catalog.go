@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"text/tabwriter"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"nginxawswaf/wafctl/internal/catalog"
 	"nginxawswaf/wafctl/internal/env"
@@ -102,7 +102,9 @@ func cmdCatalog(args []string) int {
 		}
 		fmt.Printf("# group: %s (%s)\n# label: %s\n", r.Group.Name, r.Group.Key, catalog.FullLabel(r))
 		b, _ := yaml.Marshal(r)
-		os.Stdout.Write(b)
+		if _, err := os.Stdout.Write(b); err != nil {
+			return fail("%v", err)
+		}
 		return 0
 	}
 	return fail("unknown catalog subcommand %q", args[0])

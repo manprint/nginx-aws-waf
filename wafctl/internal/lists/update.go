@@ -1,5 +1,5 @@
-// Package lists refreshes the IP reputation lists in $WAF_DATA_DIR/lists from
-// scripts/fetch-ip-lists.sh, with a download-failure guard and IP/CIDR validation.
+// Package lists refreshes the IP reputation lists in $WAF_DATA_DIR/lists from open feeds
+// (fetch.go, or an external script), with a download-failure guard and IP/CIDR validation.
 package lists
 
 import (
