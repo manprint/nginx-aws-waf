@@ -14,7 +14,7 @@ services:
   # Unico servizio esposto su 80/443. Ispeziona ogni richiesta e passa quelle pulite a nginx.
   # Il nome "waf" non va cambiato (lo usa la raccolta metriche).
   waf:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:d8c81459}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:31c305c5}
     security_opt: [no-new-privileges:true]
     logging: *logging
     build:

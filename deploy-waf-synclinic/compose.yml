@@ -23,7 +23,7 @@ services:
 
   # ============================================================ permessi dei bind mount
   init-dirs:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:31c305c5}
     logging: *logging
     entrypoint: ["sh", "-c"]
     command:
@@ -37,7 +37,7 @@ services:
 
   # ============================================================ WAF
   waf:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:31c305c5}
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: always
@@ -207,7 +207,7 @@ services:
   # ============================================================ GEOIP (a richiesta, non parte con "up")
   #   docker compose run --rm geoip-dbip && docker compose restart metrics
   geoip-dbip:
-    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:3a40bdf6}
+    image: ${WAF_IMAGE:-ghcr.io/manprint/nginx-aws-waf/aio:31c305c5}
     logging: *logging
     profiles: [geoip]
     entrypoint: ["sh", "/dbip.sh"]

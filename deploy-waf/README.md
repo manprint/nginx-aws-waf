@@ -476,7 +476,7 @@ Sul PC con il repository e accesso a internet:
 ```sh
 cd deploy-waf
 docker compose pull waf metrics      # oppure: docker compose build
-docker save ghcr.io/manprint/nginx-aws-waf/aio:d8c81459 timberio/vector:0.63.0-alpine | gzip > waf-images.tar.gz
+docker save ghcr.io/manprint/nginx-aws-waf/aio:31c305c5 timberio/vector:0.63.0-alpine | gzip > waf-images.tar.gz
 tar czf deploy-waf.tar.gz --exclude='logs/*.log*' --exclude='data/*/*' ../deploy-waf
 ```
 
@@ -549,7 +549,7 @@ Tag:
 | `<sha8>` (es. `937d746a`) | ogni build: i primi 8 caratteri del commit |
 | `vX.Y.Z` | push di un tag git `vX.Y.Z` (`git tag v1.0.0 && git push origin v1.0.0`) |
 
-I compose del repository fissano uno `<sha8>` (oggi `d8c81459`), mai `latest`: dopo una build va
+I compose del repository fissano uno `<sha8>` (oggi `31c305c5`), mai `latest`: dopo una build va
 aggiornato a mano. Per usare un'altra versione senza toccare il compose, nel `.env`:
 
 ```sh
