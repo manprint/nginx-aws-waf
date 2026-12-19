@@ -157,7 +157,7 @@ services:
 
   # ============================================================ MONITORAGGIO
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: always
