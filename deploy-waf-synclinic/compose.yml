@@ -91,7 +91,7 @@ services:
   # Legge i log del WAF: metriche Prometheus (:9598), eventi in ClickHouse e in JSONL (data/raw).
   # Paese/ASN negli eventi solo se data/geoip contiene i database (docker compose run --rm geoip-dbip).
   metrics:
-    image: timberio/vector:0.63.0-alpine
+    image: timberio/vector:0.64.0-alpine
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: always
