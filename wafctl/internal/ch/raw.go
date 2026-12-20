@@ -13,7 +13,7 @@ import (
 )
 
 // Image runs clickhouse local for --raw.
-const Image = "clickhouse/clickhouse-server:26.8-alpine"
+const Image = "clickhouse/clickhouse-server:26.12-alpine"
 
 // Raw queries raw JSONL (<dir>/<YYYY-MM-DD>/{events,matches}.jsonl) offline with clickhouse local.
 // It defines waf.events / waf.matches as views over the files and waf.agg_* as views with the

@@ -7,8 +7,8 @@
 # La config nginx/ModSecurity NON è nell'immagine: all'avvio (e a ogni modifica di /config)
 # il container la renderizza con wafctl da node.yaml + sites/*.yaml (o dalle variabili d'ambiente).
 
-ARG CRS_IMAGE=owasp/modsecurity-crs:4.31.0-nginx-alpine-202611300311
-ARG GO_IMAGE=golang:1.27.4-alpine
+ARG CRS_IMAGE=owasp/modsecurity-crs:4.31.0-nginx-alpine-202612200312
+ARG GO_IMAGE=golang:1.27.5-alpine
 
 # ---------- 1. wafctl (Go, statico) ----------
 # gira sull'architettura della macchina di build e compila per quella di destinazione (multi-arch senza emulazione)

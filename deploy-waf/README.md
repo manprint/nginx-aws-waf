@@ -476,7 +476,7 @@ Sul PC con il repository e accesso a internet:
 ```sh
 cd deploy-waf
 docker compose pull waf metrics      # oppure: docker compose build
-docker save ghcr.io/manprint/nginx-aws-waf/aio:31c305c5 timberio/vector:0.63.0-alpine | gzip > waf-images.tar.gz
+docker save ghcr.io/manprint/nginx-aws-waf/aio:31c305c5 timberio/vector:0.64.0-alpine | gzip > waf-images.tar.gz
 tar czf deploy-waf.tar.gz --exclude='logs/*.log*' --exclude='data/*/*' ../deploy-waf
 ```
 

@@ -20,7 +20,7 @@ services:
       - ${WAF_DATA_DIR}/geoip:/etc/waf/geoip:ro
       - ${WAF_DATA_DIR}/logs:/var/log/waf
   vector:
-    image: timberio/vector:0.63.0-alpine
+    image: timberio/vector:0.64.0-alpine
     restart: unless-stopped
     command: ["--config", "/etc/vector/vector.yaml", "--config", "/etc/waf/runtime/current/vector/forward.yaml"]
     security_opt: [no-new-privileges:true]

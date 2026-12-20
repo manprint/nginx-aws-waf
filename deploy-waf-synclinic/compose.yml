@@ -91,7 +91,7 @@ services:
   # Legge i log del WAF: metriche Prometheus (:9598), eventi in ClickHouse e in JSONL (data/raw).
   # Paese/ASN negli eventi solo se data/geoip contiene i database (docker compose run --rm geoip-dbip).
   metrics:
-    image: timberio/vector:0.63.0-alpine
+    image: timberio/vector:0.64.0-alpine
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: always
@@ -129,7 +129,7 @@ services:
   # ============================================================ LOG (ClickHouse)
   # waf.events (una riga per richiesta), waf.matches (una per regola matchata). Schema in clickhouse/initdb/.
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8-alpine
+    image: clickhouse/clickhouse-server:26.12-alpine
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: always
@@ -157,7 +157,7 @@ services:
 
   # ============================================================ MONITORAGGIO
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: always
@@ -171,7 +171,7 @@ services:
 
   # Raggiungibile solo passando da WAF + nginx: http://<host>/grafana/
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: always

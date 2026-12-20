@@ -4,7 +4,7 @@ name: waf
 x-logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}   # log dei container a rotazione
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8-alpine
+    image: clickhouse/clickhouse-server:26.12-alpine
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: unless-stopped
@@ -29,7 +29,7 @@ services:
     ports: ["127.0.0.1:8123:8123"]
     networks: [central]
   vector-central:
-    image: timberio/vector:0.63.0-alpine
+    image: timberio/vector:0.64.0-alpine
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: unless-stopped
@@ -49,7 +49,7 @@ services:
       clickhouse: {condition: service_healthy}
     networks: [central]
   ingress:   # mTLS entry for remote nodes (R10): nginx stream → vector-central:6000
-    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202611300311
+    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202612200312
     security_opt: [no-new-privileges:true]
     logging: *logging
     entrypoint: ["nginx", "-g", "daemon off;", "-c", "/etc/waf/ingress/nginx.conf"]
@@ -64,7 +64,7 @@ services:
     depends_on: [vector-central]
     networks: [central]
   init-dirs:   # data dir di grafana (uid 472) e prometheus (nobody): niente container come root
-    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202611300311
+    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202612200312
     user: root
     entrypoint: ["sh", "-c", "mkdir -p /g /p && chown -R 472:0 /g && chown -R 65534:65534 /p"]
     restart: "no"
@@ -74,7 +74,7 @@ services:
       - ${WAF_CENTRAL_DIR}/grafana/data:/g
       - ${WAF_CENTRAL_DIR}/prometheus/data:/p
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: unless-stopped
@@ -89,7 +89,7 @@ services:
       init-dirs: {condition: service_completed_successfully}
     networks: [central]
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: unless-stopped
@@ -120,7 +120,7 @@ services:
       init-dirs: {condition: service_completed_successfully}
     networks: [central]
   apprise:
-    image: caronc/apprise:2.2.0
+    image: caronc/apprise:2.4.0
     logging: *logging
     restart: unless-stopped
     environment:
@@ -129,7 +129,7 @@ services:
       - ${WAF_CENTRAL_DIR}/apprise:/config
     networks: [central]
   alert-sink:   # lab/test only: apprise json:// target that logs each notification
-    image: python:3.14.9-alpine3.24
+    image: python:3.14.11-alpine3.25
     security_opt: [no-new-privileges:true]
     logging: *logging
     profiles: [test]

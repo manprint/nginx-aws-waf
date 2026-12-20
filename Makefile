@@ -13,7 +13,7 @@ wafctl: ## build wafctl into wafctl/bin
 test-unit: ## go unit tests
 	cd wafctl && go test ./...
 
-VECTOR_IMAGE := timberio/vector:0.63.0-alpine
+VECTOR_IMAGE := timberio/vector:0.64.0-alpine
 .PHONY: test-vector check-copies lint
 test-vector: ## unit test della redazione in vector/node.yaml (Docker)
 	docker run --rm -v $(CURDIR)/deploy/vector/node.yaml:/c/node.yaml:ro -v $(CURDIR)/tests/vector:/t:ro $(VECTOR_IMAGE) test /c/node.yaml /t/node-redaction.yaml

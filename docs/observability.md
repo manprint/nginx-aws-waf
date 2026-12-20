@@ -180,7 +180,7 @@ Sezioni:
 
 `logs search|show|export`, `stats` e `report` accettano `--raw DIR`. In questa modalità interrogano
 i file `raw/<giorno>/*.jsonl` del nodo senza ClickHouse, con `clickhouse local` in un container
-(`clickhouse/clickhouse-server:26.8-alpine`). L'SQL è lo stesso. Le tabelle `agg_*` diventano viste
+(`clickhouse/clickhouse-server:26.12-alpine`). L'SQL è lo stesso. Le tabelle `agg_*` diventano viste
 calcolate dagli eventi, quindi su molti giorni la modalità offline è più lenta.
 
 ```bash

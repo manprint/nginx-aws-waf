@@ -57,10 +57,10 @@ docker compose up -d
 | `odoo` | `odoo:14.0` | Odoo, 2 worker + longpolling sulla porta 8072 | no |
 | `odoo-init` | `odoo:14.0` | crea il database `odoo` al primo avvio, poi esce | — |
 | `db` | `postgres:13.23` | database di Odoo | no |
-| `metrics` | `timberio/vector:0.63.0` | legge i log del WAF, scrive in ClickHouse e pubblica le metriche | no |
-| `clickhouse` | `clickhouse/clickhouse-server:26.8` | database dei log del WAF | **:8123**, **:9000** |
-| `prometheus` | `prom/prometheus:v3.16.0` | metriche (15 giorni) | no |
-| `grafana` | `grafana/grafana:13.3.2` | dashboard | **:3000** (diretto) e via :80 |
+| `metrics` | `timberio/vector:0.64.0` | legge i log del WAF, scrive in ClickHouse e pubblica le metriche | no |
+| `clickhouse` | `clickhouse/clickhouse-server:26.12` | database dei log del WAF | **:8123**, **:9000** |
+| `prometheus` | `prom/prometheus:v3.17.0` | metriche (15 giorni) | no |
+| `grafana` | `grafana/grafana:13.4.0` | dashboard | **:3000** (diretto) e via :80 |
 | `init-dirs` | (WAF) | crea le cartelle in `data/` con i permessi giusti, poi esce | — |
 
 Tutti i dati sono **bind mount**, non ci sono volumi docker:

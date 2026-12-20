@@ -19,7 +19,7 @@ RAW="$(cd "$RAW" && pwd)"
 touch "$RAW/$DATE/matches.jsonl" 2>/dev/null || true
 run() {
   docker run --rm -v "$RAW:/raw:ro" -v "$ROOT/scripts/sql:/sql:ro" \
-    clickhouse/clickhouse-server:26.8-alpine clickhouse local --param_d="$DATE" --queries-file "/sql/$SQL"
+    clickhouse/clickhouse-server:26.12-alpine clickhouse local --param_d="$DATE" --queries-file "/sql/$SQL"
 }
 if [[ "$SQL" == matrix.sql ]]; then
   mkdir -p "$(dirname "$OUT")"

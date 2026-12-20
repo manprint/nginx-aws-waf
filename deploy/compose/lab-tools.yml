@@ -1,7 +1,7 @@
 # Lab tools (project waf, profile "tools"): run on demand inside waf_lab.
 services:
   playwright:
-    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
     profiles: [tools]
     working_dir: /work
     volumes:

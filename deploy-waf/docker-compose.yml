@@ -51,7 +51,7 @@ services:
   # ---------------------------------------------------------------- METRICHE
   # Legge i log del WAF e pubblica le metriche Prometheus su :9598/metrics.
   metrics:
-    image: timberio/vector:0.63.0-alpine
+    image: timberio/vector:0.64.0-alpine
     security_opt: [no-new-privileges:true]
     logging: *logging
     restart: unless-stopped
