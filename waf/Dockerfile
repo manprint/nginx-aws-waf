@@ -1,4 +1,4 @@
-FROM owasp/modsecurity-crs:4.31.0-nginx-alpine-202612200312
+FROM owasp/modsecurity-crs:4-nginx-alpine-202612140612
 USER root
 # nginx temp files go to /var/cache/nginx (disk), /tmp (tmpfs) only holds the pid; the master runs as root, workers as nginx.
 RUN mkdir -p /etc/waf/runtime /etc/waf/lists /etc/waf/certs /etc/waf/geoip /var/log/waf \
