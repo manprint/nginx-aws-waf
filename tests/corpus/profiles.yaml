@@ -371,6 +371,23 @@ cases:
   expect:
     status: 403
     terminating_rule: UNIXShellCommandsVariables_QUERYSTRING
+- id: unix-cmd-newline
+  site: p-wordpress
+  request:
+    path: /?x=1%0Aid
+  expect:
+    status: 403
+    terminating_rule: UNIXShellCommandsVariables_QUERYSTRING
+# a bare word that is also a command (id = Indonesian, ?env) needs a shell separator before it
+- id: unix-bare-words
+  site: p-wordpress
+  request:
+    path: /?env
+    headers:
+      Accept-Language: id
+  expect:
+    status: 200
+    terminating_rule: Default_Action
 - id: static-page
   site: p-static
   request:

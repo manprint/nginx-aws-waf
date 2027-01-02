@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"text/tabwriter"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"nginxawswaf/wafctl/internal/catalog"
 	"nginxawswaf/wafctl/internal/env"

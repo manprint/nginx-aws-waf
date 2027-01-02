@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"nginxawswaf/wafctl/internal/env"
 )
@@ -32,7 +32,7 @@ func decodeFile(path string, v any) error {
 	return nil
 }
 
-// Load reads node.yaml, sites/*.yaml and profiles (dir/profiles first, then $WAF_HOME/profiles).
+// Load reads node.yaml, sites/*.yaml (or .yml) and profiles (dir/profiles first, then $WAF_HOME/profiles).
 func Load(dir string) (*Config, error) {
 	cfg := &Config{Dir: dir, Profiles: map[string]*Profile{}}
 	n := &Node{}
@@ -48,7 +48,13 @@ func Load(dir string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	yml, err := filepath.Glob(filepath.Join(dir, "sites", "*.yml"))
+	if err != nil {
+		return nil, err
+	}
+	files = append(files, yml...)
 	sort.Strings(files)
+	seen := map[string]string{}
 	for _, p := range files {
 		s := &Site{}
 		if err := decodeFile(p, s); err != nil {
@@ -58,9 +64,13 @@ func Load(dir string) (*Config, error) {
 		if s.TLS.Mode == "" {
 			s.TLS.Mode = "off"
 		}
-		if want := strings.TrimSuffix(filepath.Base(p), ".yaml"); s.SiteID != want {
+		if want := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)); s.SiteID != want {
 			return nil, fmt.Errorf("%s: site_id %q must equal the file name %q", p, s.SiteID, want)
 		}
+		if prev, dup := seen[s.SiteID]; dup {
+			return nil, fmt.Errorf("%s: site_id %q already defined in %s", p, s.SiteID, prev)
+		}
+		seen[s.SiteID] = p
 		cfg.Sites = append(cfg.Sites, s)
 	}
 

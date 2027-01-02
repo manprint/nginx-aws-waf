@@ -8,7 +8,7 @@ import (
 	"sort"
 	"time"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Entry is one active bypass.

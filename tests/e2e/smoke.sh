@@ -18,6 +18,13 @@ rm -f "$tmp" "$hdr"
 curl -s -o /dev/null -H 'Host: unknown.test' "$WAF_URL/"; rc=$?
 check smoke-unknown-host-444 test "$rc" = 52
 
+# A raw # in the request target: ModSecurity would not inspect what follows it, the upstream would get it
+code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: demo.lab.test' --request-target '/a#/web-inf/' "$WAF_URL/")
+check smoke-raw-hash-400 test "$code" = 400
+# More query arguments than SecArgumentsLimit: fail closed, the rules did not see them all
+code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: demo.lab.test' "$WAF_URL/?$(head -c 6000 /dev/zero | tr '\0' '&')q=%3Cscript%3E")
+check smoke-args-limit-500 test "$code" = 500
+
 # T-R12: site phase-2 action vars override main defaults (R2 ordering); tuned counts SizeRestrictions_BODY
 body=$(head -c 9000 /dev/zero | tr '\0' 'a')
 code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: tuned.lab.test' -H 'Content-Type: text/plain' --data-binary "$body" "$WAF_URL/web/dataset/call_kw")

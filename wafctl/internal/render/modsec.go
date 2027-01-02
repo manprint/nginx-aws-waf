@@ -2,10 +2,16 @@ package render
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"nginxawswaf/wafctl/internal/catalog"
 )
+
+// argsLimit is SecArgumentsLimit. libmodsecurity drops the arguments past it, so the ARGS_GET rules would
+// not see them: the evaluator treats a query string that reaches it like a PCRE limit (fail.pcre_limit).
+// The body does not count: its rules read REQUEST_BODY, which has every byte up to body_limit.
+const argsLimit = 5000
 
 type lines struct{ b strings.Builder }
 
@@ -42,7 +48,7 @@ func (r *renderer) mainConf() (string, error) {
 		"SecResponseBodyAccess Off",
 		"SecPcreMatchLimit 100000",
 		"SecPcreMatchLimitRecursion 100000",
-		"SecArgumentsLimit 1000",
+		fmt.Sprintf("SecArgumentsLimit %d", argsLimit),
 		"SecTmpDir /tmp",
 		"SecDataDir /tmp",
 		"SecUnicodeMapFile /etc/modsecurity.d/unicode.mapping 20127",
@@ -190,14 +196,16 @@ const summaryAll = `SecAction "id:1900900,phase:2,pass,nolog,auditlog,`
 
 const summaryRelevant = `SecRule TX:relevant "@eq 1" "id:1900900,phase:2,pass,nolog,auditlog,`
 
-const evaluator = `SecRule TX:MSC_PCRE_LIMITS_EXCEEDED "@eq 1" "id:1900800,phase:2,pass,nolog,setvar:tx.fail=pcre_limit"
+var evaluator = `SecRule TX:MSC_PCRE_LIMITS_EXCEEDED "@eq 1" "id:1900800,phase:2,pass,nolog,setvar:tx.fail=pcre_limit"
+SecRule &ARGS_GET "@ge ` + strconv.Itoa(argsLimit) + `" "id:1900802,phase:2,pass,nolog,chain"
+SecRule TX:fail "@streq none" "t:none,setvar:tx.fail=args_limit"
 SecRule REQBODY_ERROR "@eq 1" "id:1900801,phase:2,pass,nolog,chain"
 SecRule TX:fail "@streq none" "t:none,setvar:tx.fail=body_error"
 SecAction "id:1900900,phase:2,pass,nolog,auditlog,msg:'AWSWAF_SUMMARY',logdata:'site=%{tx.site};mode=%{tx.mode};term=%{tx.term};ta=%{tx.term_action};aws=%{tx.awsterm};da=%{tx.default_action};fail=%{tx.fail}'"
-SecRule TX:fail "@streq pcre_limit" "id:1900910,phase:2,deny,status:500,nolog,auditlog,msg:'AWSWAF_FAIL',chain"
+SecRule TX:fail "@rx ^(?:pcre|args)_limit$" "id:1900910,phase:2,deny,status:500,nolog,auditlog,msg:'AWSWAF_FAIL',chain"
 SecRule TX:fail_pcre "@streq closed" "t:none,chain"
 SecRule TX:mode "@streq enforce" "t:none"
-SecRule TX:fail "@streq pcre_limit" "id:1900911,phase:2,deny,status:403,nolog,auditlog,msg:'AWSWAF_FAIL',chain"
+SecRule TX:fail "@rx ^(?:pcre|args)_limit$" "id:1900911,phase:2,deny,status:403,nolog,auditlog,msg:'AWSWAF_FAIL',chain"
 SecRule TX:fail_pcre "@streq block" "t:none,chain"
 SecRule TX:mode "@streq enforce" "t:none"
 SecRule TX:fail "@streq body_error" "id:1900912,phase:2,deny,status:500,nolog,auditlog,msg:'AWSWAF_FAIL',chain"

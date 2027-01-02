@@ -11,7 +11,8 @@ services:
     ipc: host
     networks: [lab]
   nuclei:
-    image: projectdiscovery/nuclei:v3.11
+    image: projectdiscovery/nuclei:v3.12
+    user: "0:0"   # da 3.12 l'immagine gira come utente nuclei: non scriverebbe nel volume e in /out
     profiles: [tools]
     volumes:
       - nuclei-templates:/root/nuclei-templates

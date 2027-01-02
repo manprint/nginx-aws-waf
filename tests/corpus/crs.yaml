@@ -144,6 +144,13 @@ cases:
   expect:
     status: 403
     terminating_rule: RestrictedExtensions_QUERYARGUMENTS
+- id: crs-ext-query-domain
+  site: demo
+  request:
+    path: /?email=user@gmail.com&next=https://www.example.com
+  expect:
+    status: 200
+    terminating_rule: Default_Action
 - id: crs-rfi-query
   site: demo
   request:
@@ -174,6 +181,14 @@ cases:
   expect:
     status: 403
     terminating_rule: CrossSiteScripting_COOKIE
+- id: crs-xss-header
+  site: demo
+  request:
+    headers:
+      X-Title: <script>alert(1)</script>
+  expect:
+    status: 403
+    terminating_rule: CrossSiteScripting_HEADER
 - id: crs-xss-query
   site: demo
   request:

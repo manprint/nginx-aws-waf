@@ -1,4 +1,4 @@
-<!-- source: https://docs.aws.amazon.com/waf/latest/developerguide/waf-labels.html | fetched: 2026-11-26 -->
+<!-- source: https://docs.aws.amazon.com/waf/latest/developerguide/waf-labels.html | fetched: 2027-01-01 -->
 
 
 **Introducing a new console experience for AWS WAF**
@@ -9,7 +9,7 @@ You can now use the updated experience to access AWS WAF functionality anywhere 
 
 This section explains what AWS WAF labels are.
 
-A label is metadata added to a web request by a rule when the rule matches the request. Once added, a label remains available on the request until the protection pack (web ACL) evaluation ends. You can access labels in rules that run later in the protection pack (web ACL) evaluation by using a label match statement. For details, see [Label match rule statement](waf-rule-statement-type-label-match.md). 
+A label is metadata that AWS WAF adds to a web request. Rules can add labels when they match, and AWS WAF can add labels based on request attributes, such as the client IP category. Once added, a label remains available on the request until the protection pack (web ACL) evaluation ends. You can access labels in rules that run later in the protection pack (web ACL) evaluation by using a label match statement. For details, see [Label match rule statement](waf-rule-statement-type-label-match.md). For information about labels that AWS WAF adds automatically for known proxy, VPN, and anonymization network IP addresses, see [IP category labels in AWS WAF](waf-ip-category-labels.md).
 
 Labels on web requests generate Amazon CloudWatch label metrics. For a list of metrics and dimensions, see [Label metrics and dimensions](waf-metrics.md#waf-metrics-label). For information about accessing metrics and metric summaries through CloudWatch and through the AWS WAF console, see [Monitoring and tuning your AWS WAF protections](web-acl-testing-activities.md).
 

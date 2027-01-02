@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"text/tabwriter"
 	"time"
@@ -24,15 +25,25 @@ func whoami() string {
 	return "unknown"
 }
 
+// cmdBypass edits state/bypass.yaml and applies it; --no-apply only saves it (the aio container has
+// no docker: `waf bypass` renders and reloads by itself).
 func cmdBypass(args []string) int {
+	noApply := slices.Contains(args, "--no-apply")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--no-apply" })
 	dir := env.ConfigDir()
+	applyState := func() int {
+		if noApply {
+			return 0
+		}
+		return doApply(dir, false)
+	}
 	path := bypass.Path(dir)
 	st, err := bypass.Load(path)
 	if err != nil {
 		return fail("%v", err)
 	}
 	if len(args) == 0 {
-		return fail("usage: wafctl bypass <site> --ttl <dur> --reason <text> | list | clear <site> | expire")
+		return fail("usage: wafctl bypass <site> --ttl <dur> --reason <text> | list | clear <site> | expire  [--no-apply]")
 	}
 	switch args[0] {
 	case "list":
@@ -60,7 +71,7 @@ func cmdBypass(args []string) int {
 		if err := st.Save(path); err != nil {
 			return fail("%v", err)
 		}
-		return doApply(dir, false)
+		return applyState()
 	case "expire":
 		gone := st.Expire(nowFn())
 		if len(gone) == 0 {
@@ -70,7 +81,7 @@ func cmdBypass(args []string) int {
 			return fail("%v", err)
 		}
 		fmt.Printf("expired: %v\n", gone)
-		return doApply(dir, false)
+		return applyState()
 	}
 	site := args[0]
 	fs := flag.NewFlagSet("bypass", flag.ContinueOnError)
@@ -100,5 +111,5 @@ func cmdBypass(args []string) int {
 	if err := st.Save(path); err != nil {
 		return fail("%v", err)
 	}
-	return doApply(dir, false)
+	return applyState()
 }

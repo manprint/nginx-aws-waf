@@ -138,6 +138,20 @@ func TestCFG6_UnknownKey(t *testing.T) {
 	}
 }
 
+// A site in sites/*.yml is loaded like *.yaml; the same site in both is an error.
+func TestCFG8_YmlSites(t *testing.T) {
+	site := "version: 1\nsite_id: s\nserver_names: [s.test]\napp: generic\nupstream: {servers: [\"x:1\"]}\n"
+	files := map[string]string{"node.yaml": "version: 1\nnode_id: n\n", "sites/s.yml": site}
+	cfg, err := Load(writeFiles(t, files))
+	if err != nil || cfg.Site("s") == nil {
+		t.Fatalf("s.yml not loaded: %v", err)
+	}
+	files["sites/s.yaml"] = site
+	if _, err := Load(writeFiles(t, files)); err == nil || !strings.Contains(err.Error(), "already defined") {
+		t.Errorf("duplicate site: err = %v", err)
+	}
+}
+
 func TestCFG7_Bypass(t *testing.T) {
 	e := eff(t, loadTD(t), "plain", true)
 	if e.WAF.Mode != "count" || e.Origins["mode"] != "bypass" {

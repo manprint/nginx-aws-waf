@@ -54,7 +54,7 @@ Il modo normale resta correggere la config (git revert nel repo del nodo) e rifa
 | `wafctl-pki-crl.timer` / `.service` | ogni giorno | `wafctl pki crl`: rigenera la CRL (vale 7 giorni) e ricarica l'ingress (centrale) |
 | `wafctl-lists.timer` / `.service` | ogni giorno alle 04:17 UTC (+ fino a 30 min casuali) | `wafctl lists update`: aggiorna le liste IP e fa apply se sono cambiate (ruoli node e all-in-one) |
 | `wafctl-geoip.timer` / `.service` | ogni settimana (mercoledì) | `geoipupdate` in Docker (GeoLite2-Country e ASN), poi `wafctl apply`. Va abilitato a mano: serve un account MaxMind |
-| `wafctl-pki.service` | sempre attivo | `wafctl pki serve --addr :6001`: API di enrollment/rinnovo (centrale) |
+| `wafctl-pki.service` | sempre attivo | `wafctl pki serve`: API di enrollment/rinnovo sulla porta `ingress.pki_port` di `central.yaml`, default 6001 (centrale) |
 
 Installazione: `wafctl node bootstrap ... --install-systemd` copia le unit e abilita quelle del
 ruolo ([multi-node.md](multi-node.md)). In alternativa, a mano: copiare i file in

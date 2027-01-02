@@ -1,4 +1,4 @@
-<!-- source: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-integrations.html | fetched: 2026-11-26 -->
+<!-- source: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-integrations.html | fetched: 2027-01-01 -->
 
 
 # Integrations for your Application Load Balancer

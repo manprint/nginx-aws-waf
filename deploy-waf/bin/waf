@@ -187,17 +187,19 @@ do_reload() {
 	new="$(wafctl render)" || die "render fallito (config non valida?)"
 	rev="${new##*/}"
 	if ((force == 0)) && [[ -n $cur && -e $RT/$cur && ${cur##*-} == "${rev##*-}" ]]; then
-		rm -rf "$new" # stessa config (stesso hash)
+		[[ $rev == "$cur" ]] || rm -rf "$new" # stessa config (stesso hash); stesso secondo = è la rev attiva
+		rm -f "$STATE/rollback"
 		reload_lists "$(lists_sum)"
 		echo "$isum" >"$STATE/inputs.sum"
 		publish_pending
 		return 0
 	fi
 	if ! nginx -t -q -c "$new/nginx/nginx.conf"; then
-		rm -rf "$new"
+		[[ $rev == "$cur" ]] || rm -rf "$new"
 		die "nginx -t fallito: la config attiva resta ${cur:-nessuna}"
 	fi
 	switch_to "$rev"
+	rm -f "$STATE/rollback"
 	lists_sum >"$STATE/lists.sum"
 	echo "$isum" >"$STATE/inputs.sum"
 	prune
@@ -205,10 +207,42 @@ do_reload() {
 }
 
 # config attiva → ClickHouse (waf.site_rules), in background; no-op senza WAF_CH_INGEST_PASSWORD o se già pubblicata
-publish() { [[ -n ${WAF_CH_INGEST_PASSWORD:-} ]] && { wafctl publish || true; } 9>&- & return 0; }
+publish() {
+	[[ -n ${WAF_CH_INGEST_PASSWORD:-} ]] || return 0
+	# tutta la subshell chiude il fd 9, altrimenti tiene il lock finché ClickHouse non risponde
+	(
+		exec 9>&-
+		wafctl publish || true
+	) &
+}
+
+# slot dell'audit log nella rev attiva (render.AuditLogPath: il path cambia a ogni rotazione)
+active_slot() { if grep -q '^SecAuditLog /var/log/waf//' "$RT/current/modsec/main.conf" 2>/dev/null; then echo 1; else echo 0; fi; }
+
+# Copia la rev attiva cambiando solo il path dell'audit log: il log si riapre senza rileggere la config
+# (rollback attivo, oppure config/ attuale non valida).
+rotate_rev() { # slot
+	local cur new path=/var/log/waf/audit.log
+	(($1)) && path=/var/log/waf//audit.log
+	cur="$(readlink "$RT/current")"
+	new="$(date -u +%Y%m%dT%H%M%SZ)-${cur##*-}"
+	[[ ! -e $RT/$new ]] || { sleep 1; new="$(date -u +%Y%m%dT%H%M%SZ)-${cur##*-}"; }
+	cp -a "$RT/$cur" "$RT/$new"
+	find "$RT/$new" -type f -exec sed -i "s|$cur|$new|g" {} +
+	sed -i "s|^SecAuditLog .*|SecAuditLog $path|" "$RT/$new/modsec/main.conf"
+	touch "$RT/$new"
+	[[ -e /var/log/waf/audit.log ]] || (umask 077 && : >/var/log/waf/audit.log)
+	if ! nginx -t -q -c "$RT/$new/nginx/nginx.conf"; then
+		rm -rf "${RT:?}/$new"
+		return 1
+	fi
+	switch_to "$new"
+	prune
+	publish
+}
 
 do_rotate() {
-	local max=$((${WAF_LOG_MAX_SIZE_MB:-512} * 1024 * 1024)) ts reopen=0 audit=0 f slot last
+	local max=$((${WAF_LOG_MAX_SIZE_MB:-512} * 1024 * 1024)) ts reopen=0 audit=0 f slot last old clean=0
 	# audit.log ha body e header prima della redazione: si ruota anche per età (audit-slot = ultima rotazione)
 	local age=$((${WAF_AUDIT_MAX_AGE_HOURS:-24} * 3600))
 	last="$(stat -c %Y "$STATE/audit-slot" 2>/dev/null || echo 0)"
@@ -225,10 +259,22 @@ do_rotate() {
 	fi
 	((reopen)) && nginx_running && nginx -s reopen -c "$RT/current/nginx/nginx.conf"
 	if ((audit)); then
-		# ModSecurity riapre l'audit log solo se il suo path cambia: si alterna lo slot (come `wafctl logs rotate`)
-		slot="$(cat "$STATE/audit-slot" 2>/dev/null || echo 0)"
-		echo $(((slot + 1) % 2)) >"$STATE/audit-slot"
-		do_reload
+		# ModSecurity riapre l'audit log solo se il suo path cambia: si alterna lo slot (come `wafctl logs rotate`).
+		# Con un rollback attivo, o se la config attuale non si renderizza, si riparte dalla rev attiva.
+		old="$(cat "$STATE/audit-slot" 2>/dev/null || echo 0)"
+		slot=$((1 - $(active_slot)))
+		[[ $(inputs_sum) == "$(cat "$STATE/inputs.sum" 2>/dev/null)" ]] && clean=1
+		echo "$slot" >"$STATE/audit-slot"
+		if { [[ -e $STATE/rollback ]] && ((clean)); } || ! "$0" _reload; then
+			if rotate_rev "$slot"; then
+				if ((clean)); then inputs_sum >"$STATE/inputs.sum"; fi
+			else
+				# nginx scrive ancora nel file rinominato: torna al suo nome, altrimenti i record andrebbero persi
+				echo "$old" >"$STATE/audit-slot"
+				mv "/var/log/waf/audit.log.$ts" /var/log/waf/audit.log
+				log "rotazione di audit.log non riuscita"
+			fi
+		fi
 	fi
 	find /var/log/waf -maxdepth 1 -name '*.log.2*' ! -name '*.gz' -mmin +10 -exec gzip -q {} \; 2>/dev/null || true
 	find /var/log/waf -maxdepth 1 -name '*.log.2*' -mmin +$((${WAF_LOG_KEEP_HOURS:-24} * 60)) -delete 2>/dev/null || true
@@ -273,15 +319,15 @@ rollback)
 	exec 9>"$LOCK"; flock 9
 	nginx -t -q -c "$RT/$1/nginx/nginx.conf" || die "nginx -t fallito su $1"
 	switch_to "$1"
+	touch "$STATE/rollback" # la rotazione dell'audit log non deve tornare alla config attuale
 	publish
 	;;
 bypass)
 	case "${1:-}" in
 	list | "") exec wafctl bypass list ;;
 	esac
-	# wafctl bypass salva lo stato e poi tenta un apply via docker (assente qui): l'apply lo fa waf reload
-	wafctl bypass "$@" 2> >(grep -v 'docker' >&2) || true
 	exec 9>"$LOCK"; flock 9
+	wafctl bypass "$@" --no-apply # qui non c'è docker: l'apply lo fa do_reload
 	do_reload
 	wafctl bypass list
 	;;
@@ -291,6 +337,7 @@ status) do_status ;;
 publish) exec wafctl publish --force ;;
 wafctl) exec wafctl "$@" ;;
 _init) seed; build_config; do_reload -f ;; # usato dall'entrypoint (nginx non ancora avviato)
+_reload) do_reload ;;                       # usato da do_rotate, che ha già il lock
 help | -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
 *) die "comando sconosciuto: $cmd (waf help)" ;;
 esac

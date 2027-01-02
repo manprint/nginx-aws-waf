@@ -30,8 +30,8 @@ func TestCAT1_CatalogShape(t *testing.T) {
 	if got := strings.Join(nonopt, ","); got != "iprep,crs,kbi" {
 		t.Errorf("non-optional = %s", got)
 	}
-	want := map[string]int{"iprep": 3, "anonip": 2, "crs": 22, "kbi": 20, "sqli": 8,
-		"admin": 1, "linux": 3, "unix": 3, "windows": 8, "php": 8, "wordpress": 2}
+	want := map[string]int{"iprep": 3, "anonip": 2, "crs": 23, "kbi": 20, "sqli": 12,
+		"admin": 1, "linux": 3, "unix": 3, "windows": 13, "php": 17, "wordpress": 2}
 	total := 0
 	for _, g := range c.Groups {
 		if len(g.Rules) != want[g.Key] {
@@ -39,8 +39,8 @@ func TestCAT1_CatalogShape(t *testing.T) {
 		}
 		total += len(g.Rules)
 	}
-	if total != 80 {
-		t.Errorf("total = %d, want 80", total)
+	if total != 99 {
+		t.Errorf("total = %d, want 99", total)
 	}
 	if r := c.RuleByName("AWSManagedRulesCommonRuleSet", "NoUserAgent_HEADER"); r == nil || r.ID != 1200010 {
 		t.Errorf("NoUserAgent_HEADER = %+v", r)

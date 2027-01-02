@@ -53,6 +53,13 @@ export async function login(page: Page) {
 // come: wait for the web client action instead (Odoo 12: .o_content; 14–18: children of .o_action_manager).
 export async function waitBackendView(page: Page) {
   await page.waitForLoadState('load');
-  await page.locator('.o_content, .o_action_manager > *').first().waitFor({ state: 'attached', timeout: 60_000 });
+  const view = page.locator('.o_content, .o_action_manager > *').first();
+  // Recent Odoo 18 builds ask to confirm an action opened from its URL ("Server action execution")
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Server action execution' }).getByRole('button', { name: 'Confirm' });
+  await view.or(confirm).first().waitFor({ state: 'attached', timeout: 60_000 });
+  if (await confirm.isVisible()) {
+    await confirm.click();
+    await view.waitFor({ state: 'attached', timeout: 60_000 });
+  }
   await page.waitForTimeout(1000); // let the view issue its RPCs
 }

@@ -191,6 +191,6 @@ Nelle pull request le immagini vengono solo costruite. Dettagli in
 |---|---|---|
 | `fetch-aws-docs.sh` | `docs/aws/*.md` – documentazione AWS WAF di riferimento | sì |
 | `fetch-ip-lists.sh` | `data/ip-reputation/*.txt` – feed open che approssimano le liste IP AWS (`wafctl lists fetch`, richiede Go) | no (tranne `custom-test.txt`) |
-| `fetch-crs.sh` | `vendor/coreruleset` – sorgente OWASP CRS 4.31.0 | no |
+| `fetch-crs.sh` | `vendor/coreruleset` – sorgente OWASP CRS 4.32.0 | no |
 | `fetch-aws-rulegroups.sh` | `data/aws-managed-rules/*.json` – definizione ufficiale via `wafv2 describe-managed-rule-group` | sì |
-| (docker) | `owasp/modsecurity-crs:4.31.0-nginx-alpine-202612200312` | – |
+| (docker) | `owasp/modsecurity-crs:4.32.0-nginx-alpine-202612290212` | – |

@@ -122,7 +122,7 @@ stessi volumi, stesse reti, stesso `depends_on`. Cambiano solo due cose:
 
 ```yaml
   nginx:
-    image: nginx:1.27-alpine              # la tua
+    image: nginx:1.31-alpine              # la tua
     restart: unless-stopped
     # ports:                              ← RIMOSSO
     #   - "80:80"
@@ -523,8 +523,8 @@ pubblicata le scarica a ogni build). Con una build locale, per averle aggiornate
      log del container;
   4. sposta il puntatore `current` alla nuova versione e ricarica nginx senza interrompere le
      connessioni.
-- Le ultime 5 versioni restano disponibili per `waf rollback`, che resta attivo finché `config/` non
-  cambia o il container non riparte.
+- Le ultime 5 versioni restano disponibili per `waf rollback`, che resta attivo finché non cambiano
+  `config/` o i bypass, o il container non riparte. La rotazione dei log non lo annulla.
 - La pipeline Vector (`vector/node.yaml`) unisce `access.log` e `audit.log` in un evento per
   richiesta, con la regola che ha bloccato, le label AWS e l'azione. `vector/metrics.yaml` ne
   ricava le metriche.

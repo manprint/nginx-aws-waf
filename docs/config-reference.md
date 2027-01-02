@@ -4,7 +4,7 @@ La configurazione di un nodo è una directory (un repo git per nodo, `$WAF_CONFI
 
 ```
 node.yaml            # il nodo
-sites/<site_id>.yaml # un file per sito
+sites/<site_id>.yaml # un file per sito (anche .yml)
 profiles/<nome>.yaml # profili locali (opzionali; quelli di prodotto sono in $WAF_HOME/profiles)
 pages/<file>.html    # pagine di blocco personalizzate (opzionali)
 state/bypass.yaml    # scritto da `wafctl bypass` (non modificare a mano)
@@ -66,7 +66,7 @@ padre. `rule_groups` e `custom_rules` si fondono per nome (stesso nome = sostitu
 | `body_limit` | int byte | 8192 | 8192/16384/32768/49152/65536 = aws; altri fino a 1 MiB = nginx-only | limite di ispezione del body (D8). Come in AWS il resto del body non viene ispezionato: con `SizeRestrictions_BODY` in count (profili odoo, api, aspnet, wordpress) un attacco oltre il limite passa. Alzare `body_limit` (per sito o profilo) se servono body più grandi |
 | `client_ip.source` | `remote_addr` \| `xff` | `remote_addr` | `xff` = nginx-only | `xff` usa `X-Forwarded-For` (realip) |
 | `client_ip.trusted_proxies` | lista CIDR | [] | — | obbligatoria con `xff` |
-| `fail.pcre_limit` | `closed` \| `block` \| `open` | `closed` | `block` = nginx-only | `closed` = 500 (come AWS se il WAF fallisce), `block` = 403, `open` = prosegue |
+| `fail.pcre_limit` | `closed` \| `block` \| `open` | `closed` | `block` = nginx-only | `closed` = 500 (come AWS se il WAF fallisce), `block` = 403, `open` = prosegue. Vale anche per una query string con 5000 o più parametri (`SecArgumentsLimit`: quelli oltre non vengono ispezionati) |
 | `fail.body_error` | `closed` \| `block` \| `open` | `open` | `closed`/`block` = nginx-only | errore di parsing del body |
 | `block_page` | `aws` \| file in `pages/` | `aws` | diverso da `aws` = nginx-only | corpo della risposta 403 |
 | `rule_groups[]` | lista | i 3 gruppi one-click abilitati | aws | vedi sotto |

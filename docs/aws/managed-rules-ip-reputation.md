@@ -1,4 +1,4 @@
-<!-- source: https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-ip-rep.html | fetched: 2026-11-26 -->
+<!-- source: https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-ip-rep.html | fetched: 2027-01-01 -->
 
 
 **Introducing a new console experience for AWS WAF**
@@ -32,7 +32,7 @@ This managed rule group adds labels to the web requests that it evaluates, which
 
 | Rule name | Description and label | 
 | --- | --- | 
-| AWSManagedIPReputationList | Inspects for IP addresses that have been identified as actively engaging in malicious activities. AWS WAF collects the IP address list from various sources, including MadPot, a threat intelligence tool that Amazon uses to protect customers from cybercrime. For more information about MadPot, see [https://www.aboutamazon.com/news/aws/amazon-madpot-stops-cybersecurity-crime](https://www.aboutamazon.com/news/aws/amazon-madpot-stops-cybersecurity-crime).<br />Rule action: Block<br />Label: `awswaf:managed:aws:amazon-ip-list:AWSManagedIPReputationList` | 
+| AWSManagedIPReputationList | Inspects for IP addresses that have been identified as actively engaging in malicious activities, including infrastructure associated with agentic offensive frameworks. AWS WAF collects the IP address list from various sources, including MadPot, a threat intelligence tool that Amazon uses to protect customers from cybercrime. For more information about MadPot, see [https://www.aboutamazon.com/news/aws/amazon-madpot-stops-cybersecurity-crime](https://www.aboutamazon.com/news/aws/amazon-madpot-stops-cybersecurity-crime).<br />Rule action: Block<br />Label: `awswaf:managed:aws:amazon-ip-list:AWSManagedIPReputationList` | 
 | AWSManagedReconnaissanceList | Inspects for connections from IP addresses that are performing reconnaissance against AWS resources. <br />Rule action: Block<br />Label: `awswaf:managed:aws:amazon-ip-list:AWSManagedReconnaissanceList` | 
 | AWSManagedIPDDoSList | Inspects for IP addresses that have been identified as actively engaging in DDoS activities. <br />Rule action: Count<br />Label: `awswaf:managed:aws:amazon-ip-list:AWSManagedIPDDoSList` | 
 
@@ -46,6 +46,8 @@ The information that we publish for the rules in the AWS Managed Rules rule grou
 If you need more information than you find here, contact the [AWS Support Center](https://console.aws.amazon.com/support/home#/). 
 
 The Anonymous IP list rule group contains rules to block requests from services that permit the obfuscation of viewer identity. These include requests from VPNs, proxies, Tor nodes, and web hosting providers. This rule group is useful if you want to filter out viewers that might be trying to hide their identity from your application. Blocking the IP addresses of these services can help mitigate bots and evasion of geographic restrictions.
+
+AWS WAF is evolving the Anonymous IP list experience by making IP category and provider labels available automatically, independently of this rule group. Most AWS WAF labels are added by rules, but AWS WAF adds these labels before rule evaluation. Generating the labels uses no WCUs and doesn't change request handling. The rule group continues to provide AWS-managed blocking rules. You can also match the automatic labels in your own rules or pass their values to your application. Custom rules use the WCUs for their rule statements. For information, see [IP category labels in AWS WAF](waf-ip-category-labels.md).
 
 This managed rule group adds labels to the web requests that it evaluates, which are available to rules that run after this rule group in your protection pack (web ACL). AWS WAF also records the labels to Amazon CloudWatch metrics. For general information about labels and label metrics, see [Web request labeling](waf-labels.md) and [Label metrics and dimensions](waf-metrics.md#waf-metrics-label). 
 

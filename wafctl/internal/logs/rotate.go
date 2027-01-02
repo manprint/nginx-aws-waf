@@ -2,6 +2,7 @@
 package logs
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -92,7 +93,14 @@ func Rotate(logsDir, rawDir string, eng Execer, o Options) (*Report, error) {
 		for _, r := range rep.Rotated {
 			if strings.HasPrefix(r, "audit.log.") && o.ReopenAudit != nil {
 				if err := o.ReopenAudit(); err != nil {
-					return rep, fmt.Errorf("reopen audit log: %w", err)
+					// ModSecurity still writes to the renamed file: give it its name back, or Vector would
+					// not see the new records and the next runs would delete them with the rotated file.
+					err = fmt.Errorf("reopen audit log: %w", err)
+					// (render and nginx -t may have left an empty audit.log; a non-empty one is in use)
+					if st, serr := os.Stat(filepath.Join(logsDir, "audit.log")); serr == nil && st.Size() > 0 {
+						return rep, err
+					}
+					return rep, errors.Join(err, os.Rename(filepath.Join(logsDir, r), filepath.Join(logsDir, "audit.log")))
 				}
 			}
 		}

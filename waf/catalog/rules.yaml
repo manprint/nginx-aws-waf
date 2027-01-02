@@ -167,7 +167,7 @@ groups:
         default_action: block
         fidelity: approx
         detectors:
-          - [{vars: "ARGS_GET", op: '@rx \.(?:asa|asax|backup|bak|bat|cdx|cer|cfg|cmd|com|config|conf|crt|cs|csproj|csr|dat|db|dbf|dll|dos|htr|htw|ida|idc|idq|inc|ini|key|licx|lnk|log|mdb|old|pass|pdb|pol|printer|pwd|rdb|resources|resx|sql|swp|sys|vb|vbs|vbproj|vsdisco|webinfo|xsd|xsx)$', t: [urlDecodeUni, lowercase]}]
+          - [{vars: "ARGS_GET", op: '@rx \.(?:asa|asax|backup|bak|bat|cdx|cer|cfg|cmd|config|conf|crt|cs|csproj|csr|dat|db|dbf|dll|dos|htr|htw|ida|idc|idq|inc|ini|key|licx|lnk|log|mdb|old|pass|pdb|pol|printer|pwd|rdb|resources|resx|sql|swp|sys|vb|vbs|vbproj|vsdisco|webinfo|xsd|xsx)$', t: [urlDecodeUni, lowercase]}]
       - id: 1200160
         name: GenericRFI_QUERYARGUMENTS
         label: GenericRFI_QueryArguments
@@ -221,6 +221,14 @@ groups:
         detectors:
           - [{vars: "TX:raw_path", op: "@detectXSS", t: [utf8toUnicode, urlDecodeUni, htmlEntityDecode, jsDecode, cssDecode, removeNulls]}]
           - [{vars: "TX:raw_path", op: '@rx (?i)<script[^>]*>', t: [utf8toUnicode, urlDecodeUni, htmlEntityDecode, jsDecode, cssDecode, removeNulls]}]
+      - id: 1200230
+        name: CrossSiteScripting_HEADER
+        label: CrossSiteScripting_Header
+        default_action: block
+        fidelity: approx
+        detectors:
+          - [{vars: "REQUEST_HEADERS|!REQUEST_HEADERS:Cookie", op: "@detectXSS", t: [utf8toUnicode, urlDecodeUni, htmlEntityDecode, jsDecode, cssDecode, removeNulls]}]
+          - [{vars: "REQUEST_HEADERS|!REQUEST_HEADERS:Cookie", op: '@rx (?i)<script[^>]*>', t: [utf8toUnicode, urlDecodeUni, htmlEntityDecode, jsDecode, cssDecode, removeNulls]}]
   - key: kbi
     name: AWSManagedRulesKnownBadInputsRuleSet
     vendor: AWS
@@ -385,6 +393,10 @@ groups:
           - [{vars: "TX:raw_path", op: "@detectSQLi", t: [utf8toUnicode, urlDecodeUni, removeNulls]}]
 
   # ---- AWS use-case groups (optional): enable them in a site/profile with rule_groups[].enabled: true
+      - {id: 1400090, name: SQLiMultibyteEscapeBypass_URIPATH, label: SQLiMultibyteEscapeBypass_URIPath, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1400100, name: SQLiMultibyteEscapeBypass_QUERYARGUMENTS, label: SQLiMultibyteEscapeBypass_QueryArguments, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1400110, name: SQLiMultibyteEscapeBypass_BODY, label: SQLiMultibyteEscapeBypass_Body, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1400120, name: SQLiMultibyteEscapeBypass_HEADER, label: SQLiMultibyteEscapeBypass_Header, default_action: count, fidelity: stub, detectors: []}
   - key: admin
     name: AWSManagedRulesAdminProtectionRuleSet
     vendor: AWS
@@ -440,21 +452,21 @@ groups:
         default_action: block
         fidelity: approx
         detectors:
-          - [{vars: "QUERY_STRING", op: '@rx (?:^|[;|`\n\r]|\$\(|&&)\s*(?:id|whoami|uname(?:\s+-\w+)?|ifconfig|hostname|pwd|env|printenv|ps(?:\s+-?\w+)?|sleep\s+\d+|ping\s+-[cn]\s*\d+\s+\S+)\s*(?:$|[;|&`)#\n\r])|(?:^|[;|&`\n\r=(]|\$\(|\|\|)\s*(?:(?:cat|more|less|head|tail|nl|tac|strings|od|xxd|base64|ls)\s+(?:-\S+\s+)*[\w.~*-]*/[\w./*-]*|(?:wget|curl|fetch|lwp-download|tftp)\s+(?:-\S+\s+)*\S*(?:https?|ftp|tftp)://|(?:nc|ncat|netcat|socat|telnet)\s+(?:-\S+\s+)*[\w.-]+\s+\d{1,5}\b|(?:ba|z|k|c|tc|da)?sh\s+-c\s*[\x22\x27]|(?:ba|z|k|c|tc|da)?sh\s+-i\s*[<>&]|(?:python[23]?|perl|ruby|php|node|lua)\s+-[ecr]\s*[\x22\x27]|(?:chmod|chown)\s+(?:-\S+\s+)*(?:[0-7]{3,4}|[ugoa]*[+=][rwxs]+)\s|rm\s+-[rf]{1,2}\s|echo\s+[\x22\x27]?\$\{?\w|nslookup\s+\S|mkfifo\s|crontab\s+-)|/bin/(?:ba|z|k|c|tc|da)?sh\b|/usr/bin/(?:env|perl|python[23]?|wget|curl|nc)\b|\$\{?ifs\}?|\$\{(?:home|path|shell|user|pwd)\}|\$\((?:id|whoami|uname|cat|curl|wget|sleep)\b|`(?:id|whoami|uname|cat|curl|wget|sleep)\b[^`]*`', t: [utf8toUnicode, urlDecodeUni, removeNulls, lowercase]}]
+          - [{vars: "QUERY_STRING", op: '@rx (?:[;|`\n\r]|\$\(|&&)\s*(?:id|whoami|uname(?:\s+-\w+)?|ifconfig|hostname|pwd|env|printenv|ps(?:\s+-?\w+)?|sleep\s+\d+|ping\s+-[cn]\s*\d+\s+\S+)\s*(?:$|[;|&`)#\n\r])|(?:^|[;|&`\n\r=(]|\$\(|\|\|)\s*(?:(?:cat|more|less|head|tail|nl|tac|strings|od|xxd|base64|ls)\s+(?:-\S+\s+)*[\w.~*-]*/[\w./*-]*|(?:wget|curl|fetch|lwp-download|tftp)\s+(?:-\S+\s+)*\S*(?:https?|ftp|tftp)://|(?:nc|ncat|netcat|socat|telnet)\s+(?:-\S+\s+)*[\w.-]+\s+\d{1,5}\b|(?:ba|z|k|c|tc|da)?sh\s+-c\s*[\x22\x27]|(?:ba|z|k|c|tc|da)?sh\s+-i\s*[<>&]|(?:python[23]?|perl|ruby|php|node|lua)\s+-[ecr]\s*[\x22\x27]|(?:chmod|chown)\s+(?:-\S+\s+)*(?:[0-7]{3,4}|[ugoa]*[+=][rwxs]+)\s|rm\s+-[rf]{1,2}\s|echo\s+[\x22\x27]?\$\{?\w|nslookup\s+\S|mkfifo\s|crontab\s+-)|/bin/(?:ba|z|k|c|tc|da)?sh\b|/usr/bin/(?:env|perl|python[23]?|wget|curl|nc)\b|\$\{?ifs\}?|\$\{(?:home|path|shell|user|pwd)\}|\$\((?:id|whoami|uname|cat|curl|wget|sleep)\b|`(?:id|whoami|uname|cat|curl|wget|sleep)\b[^`]*`', t: [utf8toUnicode, urlDecodeUni, removeNulls, lowercase]}]
       - id: 1430020
         name: UNIXShellCommandsVariables_BODY
         label: UNIXShellCommandsVariables_Body
         default_action: block
         fidelity: approx
         detectors:
-          - [{vars: "REQUEST_BODY", op: '@rx (?:^|[;|`\n\r]|\$\(|&&)\s*(?:id|whoami|uname(?:\s+-\w+)?|ifconfig|hostname|pwd|env|printenv|ps(?:\s+-?\w+)?|sleep\s+\d+|ping\s+-[cn]\s*\d+\s+\S+)\s*(?:$|[;|&`)#\n\r])|(?:^|[;|&`\n\r=(]|\$\(|\|\|)\s*(?:(?:cat|more|less|head|tail|nl|tac|strings|od|xxd|base64|ls)\s+(?:-\S+\s+)*[\w.~*-]*/[\w./*-]*|(?:wget|curl|fetch|lwp-download|tftp)\s+(?:-\S+\s+)*\S*(?:https?|ftp|tftp)://|(?:nc|ncat|netcat|socat|telnet)\s+(?:-\S+\s+)*[\w.-]+\s+\d{1,5}\b|(?:ba|z|k|c|tc|da)?sh\s+-c\s*[\x22\x27]|(?:ba|z|k|c|tc|da)?sh\s+-i\s*[<>&]|(?:python[23]?|perl|ruby|php|node|lua)\s+-[ecr]\s*[\x22\x27]|(?:chmod|chown)\s+(?:-\S+\s+)*(?:[0-7]{3,4}|[ugoa]*[+=][rwxs]+)\s|rm\s+-[rf]{1,2}\s|echo\s+[\x22\x27]?\$\{?\w|nslookup\s+\S|mkfifo\s|crontab\s+-)|/bin/(?:ba|z|k|c|tc|da)?sh\b|/usr/bin/(?:env|perl|python[23]?|wget|curl|nc)\b|\$\{?ifs\}?|\$\{(?:home|path|shell|user|pwd)\}|\$\((?:id|whoami|uname|cat|curl|wget|sleep)\b|`(?:id|whoami|uname|cat|curl|wget|sleep)\b[^`]*`', t: [utf8toUnicode, urlDecodeUni, removeNulls, lowercase]}]
+          - [{vars: "REQUEST_BODY", op: '@rx (?:[;|`]|\$\(|&&)\s*(?:id|whoami|uname(?:\s+-\w+)?|ifconfig|hostname|pwd|env|printenv|ps(?:\s+-?\w+)?|sleep\s+\d+|ping\s+-[cn]\s*\d+\s+\S+)\s*(?:$|[;|&`)#\n\r])|(?:^|[;|&`\n\r=(]|\$\(|\|\|)\s*(?:(?:cat|more|less|head|tail|nl|tac|strings|od|xxd|base64|ls)\s+(?:-\S+\s+)*[\w.~*-]*/[\w./*-]*|(?:wget|curl|fetch|lwp-download|tftp)\s+(?:-\S+\s+)*\S*(?:https?|ftp|tftp)://|(?:nc|ncat|netcat|socat|telnet)\s+(?:-\S+\s+)*[\w.-]+\s+\d{1,5}\b|(?:ba|z|k|c|tc|da)?sh\s+-c\s*[\x22\x27]|(?:ba|z|k|c|tc|da)?sh\s+-i\s*[<>&]|(?:python[23]?|perl|ruby|php|node|lua)\s+-[ecr]\s*[\x22\x27]|(?:chmod|chown)\s+(?:-\S+\s+)*(?:[0-7]{3,4}|[ugoa]*[+=][rwxs]+)\s|rm\s+-[rf]{1,2}\s|echo\s+[\x22\x27]?\$\{?\w|nslookup\s+\S|mkfifo\s|crontab\s+-)|/bin/(?:ba|z|k|c|tc|da)?sh\b|/usr/bin/(?:env|perl|python[23]?|wget|curl|nc)\b|\$\{?ifs\}?|\$\{(?:home|path|shell|user|pwd)\}|\$\((?:id|whoami|uname|cat|curl|wget|sleep)\b|`(?:id|whoami|uname|cat|curl|wget|sleep)\b[^`]*`', t: [utf8toUnicode, urlDecodeUni, removeNulls, lowercase]}]
       - id: 1430030
         name: UNIXShellCommandsVariables_HEADER
         label: UNIXShellCommandsVariables_Header
         default_action: block
         fidelity: approx
         detectors:
-          - [{vars: "REQUEST_HEADERS", op: '@rx (?:^|[;|`\n\r]|\$\(|&&)\s*(?:id|whoami|uname(?:\s+-\w+)?|ifconfig|hostname|pwd|env|printenv|ps(?:\s+-?\w+)?|sleep\s+\d+|ping\s+-[cn]\s*\d+\s+\S+)\s*(?:$|[;|&`)#\n\r])|(?:^|[;|&`\n\r=(]|\$\(|\|\|)\s*(?:(?:cat|more|less|head|tail|nl|tac|strings|od|xxd|base64|ls)\s+(?:-\S+\s+)*[\w.~*-]*/[\w./*-]*|(?:wget|curl|fetch|lwp-download|tftp)\s+(?:-\S+\s+)*\S*(?:https?|ftp|tftp)://|(?:nc|ncat|netcat|socat|telnet)\s+(?:-\S+\s+)*[\w.-]+\s+\d{1,5}\b|(?:ba|z|k|c|tc|da)?sh\s+-c\s*[\x22\x27]|(?:ba|z|k|c|tc|da)?sh\s+-i\s*[<>&]|(?:python[23]?|perl|ruby|php|node|lua)\s+-[ecr]\s*[\x22\x27]|(?:chmod|chown)\s+(?:-\S+\s+)*(?:[0-7]{3,4}|[ugoa]*[+=][rwxs]+)\s|rm\s+-[rf]{1,2}\s|echo\s+[\x22\x27]?\$\{?\w|nslookup\s+\S|mkfifo\s|crontab\s+-)|/bin/(?:ba|z|k|c|tc|da)?sh\b|/usr/bin/(?:env|perl|python[23]?|wget|curl|nc)\b|\$\{?ifs\}?|\$\{(?:home|path|shell|user|pwd)\}|\$\((?:id|whoami|uname|cat|curl|wget|sleep)\b|`(?:id|whoami|uname|cat|curl|wget|sleep)\b[^`]*`', t: [utf8toUnicode, urlDecodeUni, removeNulls, lowercase]}]
+          - [{vars: "REQUEST_HEADERS", op: '@rx (?:[;|`\n\r]|\$\(|&&)\s*(?:id|whoami|uname(?:\s+-\w+)?|ifconfig|hostname|pwd|env|printenv|ps(?:\s+-?\w+)?|sleep\s+\d+|ping\s+-[cn]\s*\d+\s+\S+)\s*(?:$|[;|&`)#\n\r])|(?:^|[;|&`\n\r=(]|\$\(|\|\|)\s*(?:(?:cat|more|less|head|tail|nl|tac|strings|od|xxd|base64|ls)\s+(?:-\S+\s+)*[\w.~*-]*/[\w./*-]*|(?:wget|curl|fetch|lwp-download|tftp)\s+(?:-\S+\s+)*\S*(?:https?|ftp|tftp)://|(?:nc|ncat|netcat|socat|telnet)\s+(?:-\S+\s+)*[\w.-]+\s+\d{1,5}\b|(?:ba|z|k|c|tc|da)?sh\s+-c\s*[\x22\x27]|(?:ba|z|k|c|tc|da)?sh\s+-i\s*[<>&]|(?:python[23]?|perl|ruby|php|node|lua)\s+-[ecr]\s*[\x22\x27]|(?:chmod|chown)\s+(?:-\S+\s+)*(?:[0-7]{3,4}|[ugoa]*[+=][rwxs]+)\s|rm\s+-[rf]{1,2}\s|echo\s+[\x22\x27]?\$\{?\w|nslookup\s+\S|mkfifo\s|crontab\s+-)|/bin/(?:ba|z|k|c|tc|da)?sh\b|/usr/bin/(?:env|perl|python[23]?|wget|curl|nc)\b|\$\{?ifs\}?|\$\{(?:home|path|shell|user|pwd)\}|\$\((?:id|whoami|uname|cat|curl|wget|sleep)\b|`(?:id|whoami|uname|cat|curl|wget|sleep)\b[^`]*`', t: [utf8toUnicode, urlDecodeUni, removeNulls, lowercase]}]
   - key: windows
     name: AWSManagedRulesWindowsRuleSet
     vendor: AWS
@@ -518,6 +530,11 @@ groups:
         fidelity: approx
         detectors:
           - [{vars: "REQUEST_BODY", op: '@rx \b(?:invoke-(?:expression|webrequest|restmethod|command|item|shellcode|mimikatz|wmimethod)|iex\s*[($]|new-object\s+(?:-typename\s+)?(?:system\.)?net\.(?:webclient|sockets)|\.download(?:string|file|data)\s*\(|start-process\b|start-bitstransfer\b|-enc(?:odedcommand)?\s+[a-z0-9+/=]{16,}|frombase64string\s*\(|set-executionpolicy\b|add-mppreference\b|get-wmiobject\b|\[system\.convert\]::|\[reflection\.assembly\]::load)', t: [utf8toUnicode, urlDecodeUni, removeNulls, lowercase]}]
+      - {id: 1440090, name: ASPNetDynamicCompilationRCE_URIPATH, label: ASPNetDynamicCompilationRCE_URIPath, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1440100, name: ASPNetDynamicCompilationRCE_QUERYSTRING, label: ASPNetDynamicCompilationRCE_QueryString, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1440110, name: IISStaleQueryPointerAuthBypass, label: IISStaleQueryPointerAuthBypass, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1440120, name: IIS2Bleed_URIPATH, label: IIS2Bleed_UriPath, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1440130, name: IIS2Bleed_Range_HEADER, label: IIS2Bleed_Range_Header, default_action: count, fidelity: stub, detectors: []}
   - key: php
     name: AWSManagedRulesPHPRuleSet
     vendor: AWS
@@ -580,6 +597,15 @@ groups:
         default_action: count
         fidelity: stub
         detectors: []
+      - {id: 1460090, name: PHPShellEscapeMultibyte_QUERYSTRING, label: PHPShellEscapeMultibyte_QueryString, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460100, name: PHPShellEscapeMultibyte_BODY, label: PHPShellEscapeMultibyte_Body, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460110, name: PHPShellEscapeMultibyte_URIPATH, label: PHPShellEscapeMultibyte_URIPath, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460120, name: PHPShellEscapeMultibyte_HEADER, label: PHPShellEscapeMultibyte_Header, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460130, name: PHPSessionIDPathTraversal_COOKIE, label: PHPSessionIDPathTraversal_Cookie, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460140, name: PHPLegacyMultibyteShellSyntax_URIPATH, label: PHPLegacyMultibyteShellSyntax_URIPath, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460150, name: PHPLegacyMultibyteShellSyntax_QUERYARGUMENTS, label: PHPLegacyMultibyteShellSyntax_QueryArguments, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460160, name: PHPLegacyMultibyteShellSyntax_BODY, label: PHPLegacyMultibyteShellSyntax_Body, default_action: count, fidelity: stub, detectors: []}
+      - {id: 1460170, name: PHPLegacyMultibyteShellSyntax_COOKIE, label: PHPLegacyMultibyteShellSyntax_Cookie, default_action: count, fidelity: stub, detectors: []}
   - key: wordpress
     name: AWSManagedRulesWordPressRuleSet
     vendor: AWS

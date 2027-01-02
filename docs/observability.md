@@ -238,6 +238,7 @@ L'export è in streaming e copre tutta la finestra (`--limit` non si applica).
 wafctl ch retention                    # mostra i TTL attuali
 wafctl ch retention --raw-days 20      # ALTER TABLE … MODIFY TTL
 wafctl ch retention --raw-days 30 --agg-days 400
+wafctl ch retention --from-config      # clickhouse.raw_days e agg_days di central.yaml
 ```
 
 ## Dati sensibili

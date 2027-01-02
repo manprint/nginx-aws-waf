@@ -1,6 +1,7 @@
 package logs
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,17 @@ func TestL0_Rotate(t *testing.T) {
 			AuditMaxAge: 24 * time.Hour, AuditSince: c.since, ReopenAudit: func() error { reopened++; return nil }}); err != nil || reopened != c.want {
 			t.Errorf("since %v: reopened %d %v", c.since, reopened, err)
 		}
+	}
+	// reopen failed (e.g. invalid config): ModSecurity keeps writing to the same file, which gets its name back
+	write(t, filepath.Join(logs, "audit.log"), 100)
+	at := now.Add(3 * time.Second)
+	_, err = Rotate(logs, raw, &fakeExec{}, Options{MaxSize: 10, KeepHours: 24, RawDays: 7, Now: at, ReopenAudit: func() error {
+		write(t, filepath.Join(logs, "audit.log"), 0) // created by render / nginx -t
+		return errors.New("render failed")
+	}})
+	if st, serr := os.Stat(filepath.Join(logs, "audit.log")); err == nil || serr != nil || st.Size() != 100 ||
+		exists(filepath.Join(logs, "audit.log."+at.Format(stampFmt))) {
+		t.Errorf("audit.log not restored after a failed reopen: %v", err)
 	}
 	if n, err := ParseSize("512MiB"); err != nil || n != 512<<20 {
 		t.Errorf("ParseSize %d %v", n, err)

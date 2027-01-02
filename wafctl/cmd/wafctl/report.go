@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"nginxawswaf/wafctl/internal/central"
 	"nginxawswaf/wafctl/internal/ch"
 	"nginxawswaf/wafctl/internal/config"
 	"nginxawswaf/wafctl/internal/env"
@@ -90,7 +91,7 @@ func configSnapshot() string {
 }
 
 func cmdCH(args []string) int {
-	usage := "usage: wafctl ch migrate | wafctl ch retention [--raw-days N] [--agg-days M]"
+	usage := "usage: wafctl ch migrate | wafctl ch retention [--raw-days N] [--agg-days M] | [--from-config]"
 	if len(args) == 0 {
 		return fail("%s", usage)
 	}
@@ -110,8 +111,16 @@ func cmdCH(args []string) int {
 		fs := flag.NewFlagSet("ch retention", flag.ContinueOnError)
 		rawDays := fs.Int("raw-days", 0, "TTL in days of waf.events and waf.matches (1-3650)")
 		aggDays := fs.Int("agg-days", 0, "TTL in days of waf.agg_* (>= raw days)")
+		fromCfg := fs.Bool("from-config", false, "take the days from clickhouse.raw_days and agg_days of central.yaml")
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
+		}
+		if *fromCfg {
+			c, err := central.Load(env.ConfigDir())
+			if err != nil {
+				return fail("%v", err)
+			}
+			*rawDays, *aggDays = c.ClickHouse.RawDays, c.ClickHouse.AggDays
 		}
 		cur, err := ch.Retention(ctx, q)
 		if err != nil {

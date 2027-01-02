@@ -10,7 +10,7 @@ op=create-web-acl
 [[ "${1:-}" == "--ip-set" ]] && { op=create-ip-set; shift; }
 f="${1:?usage: scripts/aws-validate-acl.sh [--ip-set] FILE.json}"
 [[ -r "$f" ]] || { echo "not readable: $f" >&2; exit 2; }
-AWS_CLI_IMAGE="${AWS_CLI_IMAGE:-amazon/aws-cli:2.35.21}"
+AWS_CLI_IMAGE="${AWS_CLI_IMAGE:-amazon/aws-cli:2.44.11}"
 args=(wafv2 "$op" --cli-binary-format raw-in-base64-out --endpoint-url http://127.0.0.1:9 --region eu-central-1)
 if command -v aws >/dev/null; then
   out=$(env -u AWS_PROFILE -u AWS_SESSION_TOKEN AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x AWS_CONFIG_FILE=/dev/null \

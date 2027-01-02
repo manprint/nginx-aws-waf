@@ -42,17 +42,17 @@ Mappa definitiva (D23, piano 001). `siteIdx` = indice del sito nella lista ordin
 
 | ID / range | Uso |
 |---|---|
-| 1100000–1100099 | AWSManagedRulesAmazonIpReputationList (`iprep`) |
-| 1450000–1450099 | AWSManagedRulesAnonymousIpList (`anonip`, opzionale) |
-| 1200000–1200099 | AWSManagedRulesCommonRuleSet (`crs`) |
-| 1300000–1300099 | AWSManagedRulesKnownBadInputsRuleSet (`kbi`) |
-| 1400000–1400099 | AWSManagedRulesSQLiRuleSet (`sqli`, opzionale) |
-| 1410000–1410099 | AWSManagedRulesAdminProtectionRuleSet (`admin`, opzionale) |
-| 1420000–1420099 | AWSManagedRulesLinuxRuleSet (`linux`, opzionale) |
-| 1430000–1430099 | AWSManagedRulesUnixRuleSet (`unix`, opzionale) |
-| 1440000–1440099 | AWSManagedRulesWindowsRuleSet (`windows`, opzionale) |
-| 1460000–1460099 | AWSManagedRulesPHPRuleSet (`php`, opzionale) |
-| 1470000–1470099 | AWSManagedRulesWordPressRuleSet (`wordpress`, opzionale) |
+| 1100000–1109999 | AWSManagedRulesAmazonIpReputationList (`iprep`) |
+| 1450000–1459999 | AWSManagedRulesAnonymousIpList (`anonip`, opzionale) |
+| 1200000–1209999 | AWSManagedRulesCommonRuleSet (`crs`) |
+| 1300000–1309999 | AWSManagedRulesKnownBadInputsRuleSet (`kbi`) |
+| 1400000–1409999 | AWSManagedRulesSQLiRuleSet (`sqli`, opzionale) |
+| 1410000–1419999 | AWSManagedRulesAdminProtectionRuleSet (`admin`, opzionale) |
+| 1420000–1429999 | AWSManagedRulesLinuxRuleSet (`linux`, opzionale) |
+| 1430000–1439999 | AWSManagedRulesUnixRuleSet (`unix`, opzionale) |
+| 1440000–1449999 | AWSManagedRulesWindowsRuleSet (`windows`, opzionale) |
+| 1460000–1469999 | AWSManagedRulesPHPRuleSet (`php`, opzionale) |
+| 1470000–1479999 | AWSManagedRulesWordPressRuleSet (`wordpress`, opzionale) |
 | per regola B | B+0..6 detector, B+7 label, B+8 terminazione, B+9 azione default AWS |
 | 1G00001 | salto del gruppo G (`SecMarker END_GRP_<key>`) |
 | 1500000 + siteIdx·1000 + ruleIdx·10 | custom rule del sito |
@@ -60,7 +60,7 @@ Mappa definitiva (D23, piano 001). `siteIdx` = indice del sito nella lista ordin
 | 1700000 + siteIdx·100 + i | path override (nginx-only) |
 | 1900001–1900099 | motore (init, `TX:raw_path`, `TX:path` normalizzato per `uri_path` e `path_overrides`, …) |
 | 1910000 + siteIdx·10 + k | variabili del sito |
-| 1900800–1900930 | evaluator: 1900800/801 fail, 1900890–892 audit relevant, 1900900 SUMMARY, 1900910–913 FAIL, 1900920 BLOCK, 1900930 DEFAULT_BLOCK |
+| 1900800–1900930 | evaluator: 1900800–802 fail, 1900890–892 audit relevant, 1900900 SUMMARY, 1900910–913 FAIL, 1900920 BLOCK, 1900930 DEFAULT_BLOCK |
 
 Mappa id → gruppo/regola/label per ogni rev: `runtime/<rev>/rules-index.json`.
 
@@ -94,7 +94,7 @@ Label prefix: `awswaf:managed:aws:core-rule-set:`. Tutte **Block**.
 | 1200120 | GenericLFI_URIPATH | idem nel path | ≈ idem |
 | 1200130 | GenericLFI_BODY | idem nel body | ≈ idem |
 | 1200140 | RestrictedExtensions_URIPATH | estensioni di sistema (es. `.log`, `.ini`) | ≈ CRS 920440 con `tx.restricted_extensions` CRS |
-| 1200150 | RestrictedExtensions_QUERYARGUMENTS | idem nei valori query | ≈ stessa lista, `@rx \.(ext)$` su `ARGS_GET` |
+| 1200150 | RestrictedExtensions_QUERYARGUMENTS | idem nei valori query | ≈ stessa lista senza `.com` (email e URL finiscono così: `?email=a@gmail.com`), `@rx \.(ext)$` su `ARGS_GET` |
 | 1200160 | GenericRFI_QUERYARGUMENTS | URL `http/https/ftp/ftps/file://<IPv4>` | ≈ CRS 931100 ristretto a IPv4 |
 | 1200170 | GenericRFI_BODY | idem nel body | ≈ idem |
 | 1200180 | GenericRFI_URIPATH | idem nel path | ≈ idem |
@@ -102,6 +102,7 @@ Label prefix: `awswaf:managed:aws:core-rule-set:`. Tutte **Block**.
 | 1200200 | CrossSiteScripting_QUERYARGUMENTS | idem | ≈ idem |
 | 1200210 | CrossSiteScripting_BODY | idem | ≈ idem |
 | 1200220 | CrossSiteScripting_URIPATH | idem | ≈ idem |
+| 1200230 | CrossSiteScripting_HEADER | idem, negli header tranne `Cookie` (versione AWS 1.24, 17-12-2026) | ≈ idem |
 
 ### Detector effettivi (generato)
 
@@ -125,7 +126,7 @@ Il path `_URIPATH` è `TX:raw_path` (path grezzo da `REQUEST_URI_RAW`, D7).
 | 1200120 | crs | GenericLFI_URIPATH | block | approx | `TX:raw_path → @rx (?:^\|[\\/;])\.{2,3}[\\/;] [t:utf8toUnicode,urlDecodeUni,removeNulls]` OR `TX:raw_path → @pmFromFile /etc/waf/data/lfi-targets.data [t:utf8toUnicode,urlDecodeUni,normalizePathWin,lowercase]` |
 | 1200130 | crs | GenericLFI_BODY | block | approx | `REQUEST_BODY → @rx (?:^\|[\\/;=:"'\s])\.{2,3}[\\/;] [t:utf8toUnicode,urlDecodeUni,removeNulls]` OR `REQUEST_BODY → @pmFromFile /etc/waf/data/lfi-targets.data [t:utf8toUnicode,urlDecodeUni,normalizePathWin,lowercase]` |
 | 1200140 | crs | RestrictedExtensions_URIPATH | block | approx | `TX:raw_path → @rx \.(?:asa\|asax\|backup\|bak\|bat\|cdx\|cer\|cfg\|cmd\|com\|config\|conf\|crt\|cs\|csproj\|csr\|dat\|db\|dbf\|dll\|dos\|htr\|htw\|ida\|idc\|idq\|inc\|ini\|key\|licx\|lnk\|log\|mdb\|old\|pass\|pdb\|pol\|printer\|pwd\|rdb\|resources\|resx\|sql\|swp\|sys\|vb\|vbs\|vbproj\|vsdisco\|webinfo\|xsd\|xsx)$ [t:urlDecodeUni,lowercase]` |
-| 1200150 | crs | RestrictedExtensions_QUERYARGUMENTS | block | approx | `ARGS_GET → @rx \.(?:asa\|asax\|backup\|bak\|bat\|cdx\|cer\|cfg\|cmd\|com\|config\|conf\|crt\|cs\|csproj\|csr\|dat\|db\|dbf\|dll\|dos\|htr\|htw\|ida\|idc\|idq\|inc\|ini\|key\|licx\|lnk\|log\|mdb\|old\|pass\|pdb\|pol\|printer\|pwd\|rdb\|resources\|resx\|sql\|swp\|sys\|vb\|vbs\|vbproj\|vsdisco\|webinfo\|xsd\|xsx)$ [t:urlDecodeUni,lowercase]` |
+| 1200150 | crs | RestrictedExtensions_QUERYARGUMENTS | block | approx | `ARGS_GET → @rx \.(?:asa\|asax\|backup\|bak\|bat\|cdx\|cer\|cfg\|cmd\|config\|conf\|crt\|cs\|csproj\|csr\|dat\|db\|dbf\|dll\|dos\|htr\|htw\|ida\|idc\|idq\|inc\|ini\|key\|licx\|lnk\|log\|mdb\|old\|pass\|pdb\|pol\|printer\|pwd\|rdb\|resources\|resx\|sql\|swp\|sys\|vb\|vbs\|vbproj\|vsdisco\|webinfo\|xsd\|xsx)$ [t:urlDecodeUni,lowercase]` |
 | 1200160 | crs | GenericRFI_QUERYARGUMENTS | block | approx | `ARGS_GET → @rx (?:file\|ftps?\|https?)://(?:[0-9]{1,3}\.){3}[0-9]{1,3} [t:urlDecodeUni,lowercase]` |
 | 1200170 | crs | GenericRFI_BODY | block | approx | `REQUEST_BODY → @rx (?:file\|ftps?\|https?)://(?:[0-9]{1,3}\.){3}[0-9]{1,3} [t:urlDecodeUni,lowercase]` |
 | 1200180 | crs | GenericRFI_URIPATH | block | approx | `TX:raw_path → @rx (?:file\|ftps?\|https?):/{1,2}(?:[0-9]{1,3}\.){3}[0-9]{1,3} [t:urlDecodeUni,lowercase]` |
@@ -133,6 +134,7 @@ Il path `_URIPATH` è `TX:raw_path` (path grezzo da `REQUEST_URI_RAW`, D7).
 | 1200200 | crs | CrossSiteScripting_QUERYARGUMENTS | block | approx | `ARGS_GET → @detectXSS [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` OR `ARGS_GET → @rx (?i)<script[^>]*> [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` |
 | 1200210 | crs | CrossSiteScripting_BODY | block | approx | `REQUEST_BODY → @detectXSS [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` OR `REQUEST_BODY → @rx (?i)<script[^>]*> [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` |
 | 1200220 | crs | CrossSiteScripting_URIPATH | block | approx | `TX:raw_path → @detectXSS [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` OR `TX:raw_path → @rx (?i)<script[^>]*> [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` |
+| 1200230 | crs | CrossSiteScripting_HEADER | block | approx | `REQUEST_HEADERS\|!REQUEST_HEADERS:Cookie → @detectXSS [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` OR `REQUEST_HEADERS\|!REQUEST_HEADERS:Cookie → @rx (?i)<script[^>]*> [t:utf8toUnicode,urlDecodeUni,htmlEntityDecode,jsDecode,cssDecode,removeNulls]` |
 
 Nota: il CommonRuleSet **non** include SQLi (`AWSManagedRulesSQLiRuleSet` è un gruppo separato, non attivo di default).
 
@@ -176,10 +178,18 @@ sono ricostruzioni (fidelity `approx`) dai nomi e dalle descrizioni della docume
 |---|---|---|---|
 | AdminProtection (100) | `admin-protection:` | AdminProtection_URIPATH (1410010) | pagine di amministrazione note: `/admin`, `/wp-admin`, phpMyAdmin, Adminer, Tomcat manager, JBoss/JMX, actuator, `server-status` |
 | Linux (200) | `linux-os:` | LFI_URIPATH, LFI_QUERYSTRING, LFI_HEADER (1420010–30) | percorsi di file di sistema Linux (`waf/data/linux-lfi.data`: `/etc/passwd`, `/proc/self/`, `.ssh/id_`, `.aws/credentials`…) |
-| Unix/POSIX (100) | `posix-os:` | UNIXShellCommandsVariables_QUERYSTRING, _BODY, _HEADER (1430010–30) | command injection: `;id`, `\|whoami`, `$(curl …)`, `` `id` ``, `wget/curl http://`, `nc host port`, `sh -c '…'`, `/bin/sh`, `${IFS}` |
+| Unix/POSIX (100) | `posix-os:` | UNIXShellCommandsVariables_QUERYSTRING, _BODY, _HEADER (1430010–30) | command injection: `;id`, `\|whoami`, `$(curl …)`, `` `id` ``, `wget/curl http://`, `nc host port`, `sh -c '…'`, `/bin/sh`, `${IFS}`. Le parole nude (`id`, `env`, `ps`…) contano solo dopo un separatore di shell: `Accept-Language: id` passa |
 | Windows (200) | `windows-os:` | WindowsShellCommands_HEADER, _QUERYARGUMENTS, _QUERYSTRING, _URIPATH, _BODY; PowerShellCommands_COOKIE, _QUERYARGUMENTS, _BODY (1440010–80) | `cmd /c`, `net user`, `certutil -urlcache`, `c:\windows\system32\`, `%COMSPEC%`; PowerShell `Invoke-Expression`, `IEX(`, `DownloadString(`, `-enc <base64>` |
 | PHP (100) | `php-app:` | PHPHighRiskMethodsVariables_HEADER, _QUERYSTRING, _BODY, _URIPATH; PHP2Shell_BODY, PHP2Shell_BODY_Extended; **Count**: PHPUploadProgressSerializedObject_BODY, PHPFPMSmuggling_BODY (1460010–80) | `$_GET`/`$_POST`…, `system(`/`eval(`/`base64_decode(` con argomento, wrapper `php://` `phar://` `data:`, `<?php`, ThinkPHP `invokefunction`; PHP-CGI `-d allow_url_include=`; oggetti serializzati in `PHP_SESSION_UPLOAD_PROGRESS`. PHPFPMSmuggling_BODY è uno stub |
 | WordPress (100) | `wordpress-app:` | WordPressExploitableCommands_QUERYSTRING, WordPressExploitablePaths_URIPATH (1470010–20) | `xmlrpc.php`, `wp-config.php*`, `wp-admin/install.php`, `setup-config.php`, PHP in `wp-content/uploads`, `debug.log`, `wlwmanifest.xml`, comandi di plugin vulnerabili (`do-reset-wordpress`, `revslider_show_image`, wp-file-manager) |
+
+Regole aggiunte da AWS a dicembre 2026, tutte in **Count** e con pattern non pubblici (stub: ci sono per nome, label e override):
+
+| Gruppo | Regole (ID) |
+|---|---|
+| SQLi | SQLiMultibyteEscapeBypass_URIPATH, _QUERYARGUMENTS, _BODY, _HEADER (1400090–120), CVE-2026-151070 |
+| Windows | ASPNetDynamicCompilationRCE_URIPATH, _QUERYSTRING (1440090–100), CVE-2026-142748; IISStaleQueryPointerAuthBypass (1440110), CVE-2026-105519; IIS2Bleed_URIPATH, IIS2Bleed_Range_HEADER (1440120–130), CVE-2026-145705 |
+| PHP | PHPShellEscapeMultibyte_QUERYSTRING, _BODY, _URIPATH, _HEADER (1460090–120) e PHPLegacyMultibyteShellSyntax_URIPATH, _QUERYARGUMENTS, _BODY, _COOKIE (1460140–170), CVE-2026-128988; PHPSessionIDPathTraversal_COOKIE (1460130), CVE-2026-150728 |
 
 Ordine di valutazione (priorità): iprep → anonip → crs → kbi → sqli → admin → linux → unix → windows → php → wordpress.
 WCU: AWS consente fino a 1500 WCU per web ACL senza costi aggiuntivi (max 5000): il profilo `wordpress`

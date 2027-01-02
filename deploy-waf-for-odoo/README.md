@@ -60,7 +60,7 @@ docker compose up -d
 | `metrics` | `timberio/vector:0.64.0` | legge i log del WAF, scrive in ClickHouse e pubblica le metriche | no |
 | `clickhouse` | `clickhouse/clickhouse-server:26.12` | database dei log del WAF | **:8123**, **:9000** |
 | `prometheus` | `prom/prometheus:v3.17.0` | metriche (15 giorni) | no |
-| `grafana` | `grafana/grafana:13.4.0` | dashboard | **:3000** (diretto) e via :80 |
+| `grafana` | `grafana/grafana:13.4.1` | dashboard | **:3000** (diretto) e via :80 |
 | `init-dirs` | (WAF) | crea le cartelle in `data/` con i permessi giusti, poi esce | — |
 
 Tutti i dati sono **bind mount**, non ci sono volumi docker:

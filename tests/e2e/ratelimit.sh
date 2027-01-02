@@ -9,7 +9,7 @@ LOG="${WAF_DATA_DIR:-$ROOT/.run}/logs/access.log"
 chq() { curl -s -u "waf_admin:$WAF_CH_ADMIN_PASSWORD" http://127.0.0.1:8123/ --data-binary "$1"; }
 burst() { # burst <site> <xff> <tag> → status codes, one per line
   for i in $(seq 1 40); do
-    curl -s -o /dev/null -w '%{http_code}\n' -H "Host: $1.lab.test" -H "X-Forwarded-For: $2" "http://127.0.0.1:8080/rl/$3/$i"
+    curl -s -o /dev/null -w '%{http_code}\n' -H "Host: $1.lab.test" -H "X-Forwarded-For: $2" "$WAF_URL/rl/$3/$i"
   done; }
 tag="rl$(date +%s)"
 # a distinct client per run: limit_req state survives between runs (60 s window)

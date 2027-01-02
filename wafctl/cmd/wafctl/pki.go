@@ -25,7 +25,7 @@ const pkiUsage = `usage: wafctl pki <command>
   list [--format table|json]
   crl                                             regenerate the CRL (daily timer)
   token --cn CN [--ttl 24h]                       one-time enrollment token
-  serve [--addr :6001] [--rate 10]                enrollment API (systemd wafctl-pki.service)`
+  serve [--addr :PORT] [--rate 10]                enrollment API (systemd wafctl-pki.service)`
 
 // pkiHooks run after the CRL changed (5.2: copy to the ingress and reload it).
 var pkiAfterCRL = func(s *pki.Store) error { return nil }
@@ -39,10 +39,17 @@ func cmdPKI(args []string) int {
 	switch sub {
 	case "serve":
 		fs := flag.NewFlagSet("pki serve", flag.ContinueOnError)
-		addr := fs.String("addr", ":6001", "listen address")
+		addr := fs.String("addr", "", "listen address (default :<ingress.pki_port of central.yaml>, 6001)")
 		rate := fs.Int("rate", 10, "requests per minute per client IP")
 		if err := fs.Parse(rest); err != nil {
 			return 2
+		}
+		if *addr == "" {
+			c, err := central.Load(env.ConfigDir()) // defaults when the file is missing
+			if err != nil {
+				return fail("%v", err)
+			}
+			*addr = fmt.Sprintf(":%d", c.Ingress.PKIPort)
 		}
 		return pkiServe(s, *addr, *rate)
 	case "init":

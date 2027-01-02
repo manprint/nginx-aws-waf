@@ -156,15 +156,15 @@ func TestR3_Counts(t *testing.T) {
 			}
 		}
 	}
-	if want9 != 36 || want7 != 71 {
+	if want9 != 37 || want7 != 72 {
 		t.Errorf("catalog recount: B+9=%d B+7=%d", want9, want7)
 	}
 	n9 := len(regexp.MustCompile(`(?m)"id:1[0-4][0-9]{4}9,phase:2`).FindAllString(s, -1))
 	n7 := len(regexp.MustCompile(`(?m)"id:1[0-4][0-9]{4}7,phase:2`).FindAllString(s, -1))
-	if n9 != 36 || n7 != 71 {
-		t.Errorf("rendered B+9=%d B+7=%d, want 36/71", n9, n7)
+	if n9 != 37 || n7 != 72 {
+		t.Errorf("rendered B+9=%d B+7=%d, want 37/72", n9, n7)
 	}
-	if n := strings.Count(s, "stub, no detector"); n != 9 {
+	if n := strings.Count(s, "stub, no detector"); n != 27 {
 		t.Errorf("stubs = %d", n)
 	}
 	if regexp.MustCompile(`(?m)^\s+SecRule`).MatchString(s) {

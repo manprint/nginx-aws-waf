@@ -10,8 +10,8 @@ fetch: ## download vendor sources, IP lists, AWS docs
 wafctl: ## build wafctl into wafctl/bin
 	cd wafctl && go build -o bin/wafctl ./cmd/wafctl
 
-test-unit: ## go unit tests
-	cd wafctl && go test ./...
+test-unit: ## go unit tests (-count=1: the test cache does not see changes to ../waf and ../profiles)
+	cd wafctl && go test -count=1 ./...
 
 VECTOR_IMAGE := timberio/vector:0.64.0-alpine
 .PHONY: test-vector check-copies lint
@@ -60,6 +60,8 @@ export WAF_NODE_ID ?= lab-node-1
 # lab: start the compose profile "test" services (alert-sink)
 export COMPOSE_PROFILES ?= test
 # lab node.yaml: role all-in-one, network bridge → node + central compose files (same as wafctl apply)
+export WAF_HTTP_PORT ?= $(shell sed -n 's/^listen:.*http: *\([0-9]*\).*/\1/p' $(WAF_CONFIG_DIR)/node.yaml)
+export WAF_HTTPS_PORT ?= $(shell sed -n 's/^listen:.*https: *\([0-9]*\).*/\1/p' $(WAF_CONFIG_DIR)/node.yaml)
 COMPOSE_NODE = docker compose -p waf --env-file $(WAF_CONFIG_DIR)/secrets.env -f deploy/compose/node.yml -f deploy/compose/node.bridge.yml -f deploy/compose/central.yml -f deploy/compose/central.bridge.yml -f deploy/compose/lab-min.yml
 
 .PHONY: dashboards

@@ -1,4 +1,4 @@
-<!-- source: https://docs.aws.amazon.com/waf/latest/developerguide/logging-fields.html | fetched: 2026-11-26 -->
+<!-- source: https://docs.aws.amazon.com/waf/latest/developerguide/logging-fields.html | fetched: 2027-01-01 -->
 
 
 **Introducing a new console experience for AWS WAF**
